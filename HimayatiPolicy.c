@@ -69,6 +69,14 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
                          0);
     }
 
+    if (input->host_class < HG_HOST_UNTRUSTED ||
+        input->host_class > HG_HOST_REQUIRED_CHALLENGE_VENDOR_EXACT) {
+        return hg_result(HG_POLICY_REVIEW,
+                         HG_POLICY_REASON_HOST_CLASS_INVALID,
+                         HG_POLICY_RISK_MEDIUM,
+                         0);
+    }
+
     /* Emergency lock must take precedence over the first-party fast path. */
     if (input->panic_mode) {
         return hg_result(HG_POLICY_BLOCK,
@@ -77,7 +85,7 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
                          0);
     }
 
-    if (input->quarantined_host && !input->first_party_roblox) {
+    if (input->quarantined_host && input->host_class != HG_HOST_ROBLOX_DOCUMENTED_EXACT) {
         return hg_result(HG_POLICY_BLOCK,
                          HG_POLICY_REASON_QUARANTINED_HOST,
                          HG_POLICY_RISK_HIGH,
@@ -92,11 +100,11 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
     }
 
     /*
-     * First-party Roblox requests are allowed to preserve normal authentication
-     * and game operation in this prototype. Tightening this trust boundary is
-     * explicitly deferred to Phase 2 and must use a tested endpoint inventory.
+     * Only hosts classified by the exact-match HostPolicy module receive this
+     * first-party path. Unknown Roblox subdomains and challenge vendors remain
+     * third-party and continue through the regular policy rules.
      */
-    if (input->first_party_roblox) {
+    if (input->host_class == HG_HOST_ROBLOX_DOCUMENTED_EXACT) {
         return hg_result(HG_POLICY_ALLOW,
                          HG_POLICY_REASON_ALLOWED_FIRST_PARTY,
                          HG_POLICY_RISK_NONE,
@@ -194,6 +202,7 @@ const char *HGPolicyReasonName(HGPolicyReason reason) {
         case HG_POLICY_REASON_UNVERIFIED_EXTERNAL_WRITE: return "unverified-external-write";
         case HG_POLICY_REASON_ALLOWED_FIRST_PARTY: return "allowed-first-party";
         case HG_POLICY_REASON_ALLOWED_EXTERNAL_READ: return "allowed-external-read";
+        case HG_POLICY_REASON_HOST_CLASS_INVALID: return "host-class-invalid";
         default: return "unknown";
     }
 }
