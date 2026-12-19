@@ -26,63 +26,21 @@ def hook_body(marker: str) -> str:
 
 
 class V6SourceContractTests(unittest.TestCase):
-    def test_network_hook_is_grouped_and_initialized(self):
-        group_start = SOURCE.index("%group HimayatiHooks")
-        ctor_start = SOURCE.index("%ctor")
-        self.assertLess(group_start, ctor_start)
-        self.assertIn("%init(HimayatiHooks);", SOURCE[ctor_start:])
+    def test_optional_c_network_hooks_are_disabled_for_launch_compatibility(self):
         for marker in (
-            "%hookf(nw_connection_t, nw_connection_create",
-            "%hookf(CFHTTPMessageRef, CFHTTPMessageCreateRequest",
-            "%hookf(CFReadStreamRef, CFReadStreamCreateForHTTPRequest",
-            "%hookf(CFReadStreamRef, CFReadStreamCreateForStreamedHTTPRequest",
+            "%hookf(",
+            "nw_connection_create",
+            "CFHTTPMessageCreateRequest",
+            "CFReadStreamCreateForHTTPRequest",
+            "CFReadStreamCreateForStreamedHTTPRequest",
+            "Network/Network.h",
+            "CFNetwork/CFNetwork.h",
         ):
-            self.assertGreater(SOURCE.index(marker), group_start)
-            self.assertLess(SOURCE.index(marker), ctor_start)
-
-    def test_network_framework_hook_preserves_original_call(self):
-        body = hook_body("%hookf(nw_connection_t, nw_connection_create")
-        self.assertIn("HG_RecordNWEndpoint(endpoint);", body)
-        self.assertEqual(body.count("%orig"), 1)
-        self.assertIn("return %orig;", body)
-        self.assertNotIn("nw_connection_cancel", body)
-        self.assertNotIn("nw_connection_force_cancel", body)
-
-    def test_cfhttp_message_hook_preserves_original_call(self):
-        body = hook_body("%hookf(CFHTTPMessageRef, CFHTTPMessageCreateRequest")
-        self.assertIn("HG_RecordCFNetworkURL(url,", body)
-        self.assertEqual(body.count("%orig"), 1)
-        self.assertIn("return %orig;", body)
-
-    def test_cfreadstream_hooks_preserve_original_calls(self):
-        cases = (
-            (
-                "%hookf(CFReadStreamRef, CFReadStreamCreateForHTTPRequest",
-                "HG_RecordCFNetworkMessage(request,",
-            ),
-            (
-                "%hookf(CFReadStreamRef, CFReadStreamCreateForStreamedHTTPRequest",
-                "HG_RecordCFNetworkMessage(requestHeaders,",
-            ),
-        )
-        for marker, observation in cases:
             with self.subTest(marker=marker):
-                body = hook_body(marker)
-                self.assertIn(observation, body)
-                self.assertEqual(body.count("%orig"), 1)
-                self.assertIn("return %orig;", body)
-
-    def test_observer_does_not_change_or_cancel_network_traffic(self):
-        observer = hook_body("static void HG_RecordFrameworkObservation")
-        for forbidden in (
-            "nw_connection_cancel",
-            "nw_connection_force_cancel",
-            "CFReadStreamClose",
-            "CFReadStreamSetProperty",
-            "HG_RecordBlocked",
-        ):
-            self.assertNotIn(forbidden, observer)
-        self.assertIn("endpoint-observed-no-payload", observer)
+                self.assertNotIn(marker, SOURCE)
+        self.assertIn("%hook NSURLSessionTask", SOURCE)
+        self.assertIn("%hook NSURLConnection", SOURCE)
+        self.assertIn("خطافات C الاختيارية معطلة", README)
 
     def test_host_quarantine_is_limited_to_sensitive_block_reasons(self):
         helper_start = SOURCE.index("static BOOL HG_ShouldQuarantineBlockedReason")
@@ -110,8 +68,8 @@ class V6SourceContractTests(unittest.TestCase):
 
     def test_documentation_discloses_partial_coverage(self):
         self.assertIn("ليست VPN ولا جدار حماية لكل iOS", SECURITY)
-        self.assertIn("ليست دليلاً على اتصال ناجح", SECURITY)
-        self.assertIn("قد تتداخل عدادات NW وCF", README)
+        self.assertIn("تغطية HTTP جزئية", README)
+        self.assertIn("لا يرصد إنشاء اتصالات Network.framework", SECURITY)
 
     def test_urlsession_redirect_limit_is_explicitly_documented(self):
         self.assertIn("willPerformHTTPRedirection", SECURITY)
@@ -135,8 +93,8 @@ class V6SourceContractTests(unittest.TestCase):
     def test_build_preflights_the_compiler_and_framework_headers(self):
         self.assertIn("toolchain/linux/iphone/bin/clang", WORKFLOW)
         self.assertIn("Foundation.framework/Headers/Foundation.h", WORKFLOW)
-        self.assertIn("Network.framework/Headers/Network.h", WORKFLOW)
-        self.assertIn("CFNetwork.framework/Headers/CFNetwork.h", WORKFLOW)
+        self.assertNotIn("Network.framework/Headers/Network.h", WORKFLOW)
+        self.assertNotIn("CFNetwork.framework/Headers/CFNetwork.h", WORKFLOW)
 
     def test_makefile_sdk_matches_the_sdk_installed_by_workflow(self):
         self.assertIn("TARGET = iphone:clang:16.5:15.0", MAKEFILE)
