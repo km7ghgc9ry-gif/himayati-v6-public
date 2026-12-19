@@ -25,13 +25,13 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Test offline Lua and V6 source contracts
-        run: python3 -m unittest discover -s tests -v
-
       - name: Install Linux build prerequisites
         run: |
           sudo apt-get update
           sudo apt-get install -y bash curl git xz-utils unzip zip libio-compress-lzma-perl python3 file build-essential
+
+      - name: Test offline Lua and V6 source contracts
+        run: python3 -m unittest discover -s tests -v
 
       - name: Install pinned Theos and Linux iOS toolchain
         shell: bash
