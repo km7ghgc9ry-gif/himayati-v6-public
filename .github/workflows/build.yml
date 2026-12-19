@@ -1,4 +1,4 @@
-name: Build Himayati
+name: Build Himayati V6.1
 
 on:
   workflow_dispatch:
@@ -180,7 +180,7 @@ jobs:
       - name: Upload LiveContainer tweak
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: Himayati-V6-dylib
+          name: Himayati-V6.1-dylib
           path: dist/Himayati.dylib
           if-no-files-found: error
           retention-days: 7
@@ -189,7 +189,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bundle="release/Himayati-V6"
+          bundle="release/Himayati-V6.1"
           mkdir -p "$bundle/tools" "$bundle/tests" "$bundle/.github/workflows"
           cp dist/Himayati.dylib "$bundle/Himayati.dylib"
           cp Tweak.xm Makefile Himayati.plist "$bundle/"
@@ -198,7 +198,7 @@ jobs:
           cp tools/scan_lua.py tools/audit_lua_chain.py tools/fix_macho_load_name.py "$bundle/tools/"
           cp tests/test_scan_lua.py tests/test_remote_audit.py tests/test_network_hooks.py tests/test_macho_load_name.py tests/test_v6_source_contract.py "$bundle/tests/"
           cat > "$bundle/Build-Info.txt" <<EOF
-          Project: Himayati V6
+          Project: Himayati V6.1 (launch compatibility)
           Commit: $GITHUB_SHA
           Workflow run: $GITHUB_RUN_ID
           Build number: $GITHUB_RUN_NUMBER
@@ -222,13 +222,13 @@ jobs:
             find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           )
           mkdir -p dist
-          (cd release && zip -rq "$GITHUB_WORKSPACE/dist/Himayati-V6-Complete.zip" "Himayati-V6")
+          (cd release && zip -rq "$GITHUB_WORKSPACE/dist/Himayati-V6.1-Complete.zip" "Himayati-V6")
           test -s dist/Himayati-V6-Complete.zip
 
       - name: Upload complete V6 bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: Himayati-V6-Complete
+          name: Himayati-V6.1-Complete
           path: dist/Himayati-V6-Complete.zip
           if-no-files-found: error
           retention-days: 7
