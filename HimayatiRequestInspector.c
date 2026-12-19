@@ -391,8 +391,7 @@ HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) 
         (input->body_length > 0u && input->body == NULL) ||
         (input->body_capture_complete != 0 && input->body_capture_complete != 1) ||
         (input->body_streamed != 0 && input->body_streamed != 1) ||
-        input->body_kind < HG_INSPECTOR_BODY_NONE ||
-        input->body_kind > HG_INSPECTOR_BODY_OTHER) {
+        (unsigned int)input->body_kind > (unsigned int)HG_INSPECTOR_BODY_OTHER) {
         hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_INPUT,
                            HG_ENDPOINT_DATA_CREDENTIALS |
                            HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
