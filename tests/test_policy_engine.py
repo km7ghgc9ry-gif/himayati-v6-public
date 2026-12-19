@@ -8,7 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "HimayatiPolicy.c"
+HOST_SOURCE = ROOT / "HimayatiHostPolicy.c"
 HEADER = ROOT / "HimayatiPolicy.h"
+HOST_HEADER = ROOT / "HimayatiHostPolicy.h"
 
 
 class PolicyInput(ctypes.Structure):
@@ -18,7 +20,7 @@ class PolicyInput(ctypes.Structure):
         ("method", ctypes.c_char_p),
         ("strict_mode", ctypes.c_int),
         ("panic_mode", ctypes.c_int),
-        ("first_party_roblox", ctypes.c_int),
+        ("host_class", ctypes.c_int),
         ("quarantined_host", ctypes.c_int),
         ("known_webhook", ctypes.c_int),
         ("has_sensitive_header", ctypes.c_int),
@@ -57,13 +59,19 @@ REASON_STRICT_EXTERNAL = 11
 REASON_UNVERIFIED_EXTERNAL_WRITE = 12
 REASON_ALLOWED_FIRST_PARTY = 13
 REASON_ALLOWED_EXTERNAL_READ = 14
+REASON_HOST_CLASS_INVALID = 15
+
+HOST_INVALID = 0
+HOST_UNTRUSTED = 1
+HOST_ROBLOX_EXACT = 2
+HOST_CHALLENGE_VENDOR = 3
 
 
 class PolicyEngineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not SOURCE.is_file() or not HEADER.is_file():
-            raise AssertionError("Policy engine source files are missing")
+        if not SOURCE.is_file() or not HOST_SOURCE.is_file() or not HEADER.is_file() or not HOST_HEADER.is_file():
+            raise AssertionError("Policy engine or host policy source files are missing")
 
         compiler = os.environ.get("CC") or shutil.which("cc") or shutil.which("clang") or shutil.which("gcc")
         if not compiler:
@@ -81,6 +89,7 @@ class PolicyEngineTests(unittest.TestCase):
             "-fPIC",
             "-shared",
             str(SOURCE),
+            str(HOST_SOURCE),
             "-o",
             str(cls.library_path),
         ]
@@ -95,6 +104,8 @@ class PolicyEngineTests(unittest.TestCase):
         cls.library = ctypes.CDLL(str(cls.library_path))
         cls.library.HGPolicyEvaluate.argtypes = [ctypes.POINTER(PolicyInput)]
         cls.library.HGPolicyEvaluate.restype = PolicyResult
+        cls.library.HGHostClassify.argtypes = [ctypes.c_char_p]
+        cls.library.HGHostClassify.restype = ctypes.c_int
         cls.library.HGPolicyDecisionName.argtypes = [ctypes.c_int]
         cls.library.HGPolicyDecisionName.restype = ctypes.c_char_p
         cls.library.HGPolicyReasonName.argtypes = [ctypes.c_int]
@@ -114,7 +125,7 @@ class PolicyEngineTests(unittest.TestCase):
             "method": b"GET",
             "strict_mode": 0,
             "panic_mode": 0,
-            "first_party_roblox": 0,
+            "host_class": HOST_UNTRUSTED,
             "quarantined_host": 0,
             "known_webhook": 0,
             "has_sensitive_header": 0,
@@ -132,12 +143,14 @@ class PolicyEngineTests(unittest.TestCase):
         return self.library.HGPolicyEvaluate(ctypes.byref(request))
 
     def test_first_party_request_is_allowed_in_phase_one_policy(self):
-        result = self.evaluate(first_party_roblox=1, host=b"www.roblox.com")
+        host_class = self.library.HGHostClassify(b"www.roblox.com")
+        result = self.evaluate(host_class=host_class, host=b"www.roblox.com")
         self.assertEqual(result.decision, ALLOW)
         self.assertEqual(result.reason, REASON_ALLOWED_FIRST_PARTY)
 
     def test_panic_lock_precedes_first_party_allow_rule(self):
-        result = self.evaluate(first_party_roblox=1, panic_mode=1)
+        host_class = self.library.HGHostClassify(b"www.roblox.com")
+        result = self.evaluate(host_class=host_class, panic_mode=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_PANIC_LOCK)
 
@@ -234,6 +247,24 @@ class PolicyEngineTests(unittest.TestCase):
         result = self.evaluate(panic_mode=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.quarantine_host, 0)
+    def test_suffix_attack_host_cannot_take_first_party_policy_path(self):
+        host_class = self.library.HGHostClassify(b"www.roblox.com.attacker.example")
+        result = self.evaluate(host_class=host_class, host=b"www.roblox.com.attacker.example")
+        self.assertEqual(host_class, HOST_UNTRUSTED)
+        self.assertEqual(result.decision, ALLOW)
+        self.assertEqual(result.reason, REASON_ALLOWED_EXTERNAL_READ)
+
+    def test_challenge_vendor_remains_third_party_in_strict_mode(self):
+        host_class = self.library.HGHostClassify(b"cdn.arkoselabs.com")
+        result = self.evaluate(host_class=host_class, strict_mode=1)
+        self.assertEqual(host_class, HOST_CHALLENGE_VENDOR)
+        self.assertEqual(result.decision, BLOCK)
+        self.assertEqual(result.reason, REASON_STRICT_EXTERNAL)
+
+    def test_invalid_host_class_returns_review(self):
+        result = self.evaluate(host_class=HOST_INVALID)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_HOST_CLASS_INVALID)
 
     def test_reason_and_decision_labels_are_stable(self):
         result = self.evaluate(method=b"POST")
