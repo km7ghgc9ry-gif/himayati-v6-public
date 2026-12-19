@@ -58,8 +58,8 @@ HGRequestInspectorResult يحتوي فقط data_flags وreason وinspection_comp
 
 ## المصادر الفنية
 
-- RFC 9110، القسم 5.1: أسماء HTTP field غير حساسة لحالة الأحرف.
-- OWASP Logging Cheat Sheet: استبعاد Session IDs وAccess Tokens وكلمات المرور وقيم Query الحساسة من السجلات.
+- RFC 9110، القسم 5.1: أسماء HTTP field غير حساسة لحالة الأحرف. https://www.rfc-editor.org/rfc/rfc9110.html#section-5.1
+- OWASP Logging Cheat Sheet: استبعاد Session IDs وAccess Tokens وكلمات المرور وقيم Query الحساسة من السجلات. https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 
 ## قرار المرحلة
 
