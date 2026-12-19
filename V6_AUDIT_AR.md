@@ -25,24 +25,29 @@
 7. Workflow في المستودع العام يعمل من `main` عبر `workflow_dispatch` فقط؛ لا يوجد محفز `push`، ويشترط تفعيل `confirm_build` صراحةً قبل تخصيص Runner.
 8. تم تثبيت `TARGET` على `iphone:clang:16.5:15.0`، مع تثبيت SDK نفسه عبر Release `master-146e41f` ومعرّف الأصل `137098925` بدلاً من جلب أحدث قائمة SDK وقت البناء.
 
-## ما لم يتم إثباته
+## ما تم التحقق منه في بناء V6
 
-- لم يتم إجراء Compile لـV6 في Theos.
-- لم يتم إثبات تحميل dylib أو ربط الخطافات في Roblox/LiveContainer.
+- نجحت اختبارات Python الـ42 في GitHub Actions run #3 (`50414328332`).
+- نجح بناء Theos وإنتاج `Himayati.dylib` بصيغة Mach-O 64-bit arm64.
+- يعلن Mach-O منصة iOS، وSDK 16.5، والحد الأدنى iOS 15.0.
+- نجح تعديل install name وفحص اعتماد Substrate إلى `@rpath/CydiaSubstrate.framework/CydiaSubstrate`.
+- نجح رفع Artifact للـDylib والحزمة الكاملة، وتم تنزيل الحزمة وفحص جميع قيم SHA-256 بنجاح.
+- معلومات البناء موثقة في `Build-Info.txt`، وبصمات الملفات في `SHA256SUMS.txt`.
+
+## ما لم يتم إثباته بعد
+
+- لم يتم إثبات تحميل dylib أو ربط الخطافات داخل Roblox/LiveContainer.
 - لم يتم اختبار السلوك على iPhone فعلي.
 - لم يتم إثبات تغطية Delta/Executor أو Network.framework أو CFNetwork بالكامل.
-- لم تتم مراجعة تحويلات HTTP في URLSession: `NSURLSessionTask -resume` يفحص الطلب الأولي، لكن V6 لا يعترض `URLSessionTaskDelegate` callback المسمى `willPerformHTTPRedirection`. قد يبقى تحويل من نطاق first-party مسموح إلى مضيف خارجي خارج سياسة الحظر الحالية. وتوضح Apple أن callback يخص جلسات default وephemeral، بينما جلسات background تتبع التحويلات تلقائياً.
-- لم يتم إنتاج Artifact جديد؛ أي Dylib قديم لا يمثل هذه المراجعة.
+- لم تتم معالجة فجوة تحويلات HTTP في URLSession: `NSURLSessionTask -resume` يفحص الطلب الأولي، لكن V6 لا يعترض `URLSessionTaskDelegate` callback المسمى `willPerformHTTPRedirection`. قد يبقى تحويل من نطاق first-party مسموح إلى مضيف خارجي خارج سياسة الحظر الحالية. وتوضح Apple أن callback يخص جلسات default وephemeral، بينما جلسات background تتبع التحويلات تلقائياً.
 
-## بوابة القبول قبل إصدار V6
+## بوابة القبول قبل اعتبار V6 جاهزاً للاستخدام
 
-لا يصدر V6 على أنه جاهز قبل تحقق كل ما يلي:
+نجاح Compile والاختبارات لا يساوي إثبات عمل الحماية أثناء التشغيل. قبل اعتبار V6 جاهزاً للاستخدام:
 
-- نجاح اختبارات Python كلها.
-- نجاح بناء Theos وإنتاج ملف ARM64 Mach-O.
-- فحص الاعتماديات ومسار CydiaSubstrate بعد تعديل Mach-O.
-- التحقق من SHA-256 للملفات المعبأة.
-- اختبار تحميل على بيئة تجريبية، ثم اختبار Roblox بحساب غير أساسي.
+- اختبار تحميل على بيئة LiveContainer تجريبية.
+- اختبار Roblox بحساب غير أساسي.
+- اختبار سلوك الواجهة والحظر والرصد من دون تعطيل الاتصالات المشروعة.
 - توثيق أي قيود أو تعطل في Roblox أو Delta بدل الادعاء بالحماية الكاملة.
 
 ## مراجع الواجهات
