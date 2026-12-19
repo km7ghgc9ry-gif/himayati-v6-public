@@ -220,6 +220,16 @@ class PolicyEngineTests(unittest.TestCase):
         self.assertEqual(result.decision, REVIEW)
         self.assertEqual(result.reason, REASON_INVALID_INPUT)
 
+    def test_null_input_returns_review(self):
+        result = self.library.HGPolicyEvaluate(None)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_INVALID_INPUT)
+
+    def test_delete_is_classified_as_external_write(self):
+        result = self.evaluate(method=b"DELETE")
+        self.assertEqual(result.decision, WARN)
+        self.assertEqual(result.reason, REASON_UNVERIFIED_EXTERNAL_WRITE)
+
     def test_panic_lock_does_not_quarantine_hosts(self):
         result = self.evaluate(panic_mode=1)
         self.assertEqual(result.decision, BLOCK)
