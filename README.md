@@ -30,5 +30,5 @@ Read `SECURITY_MODEL_AR.md` and `INSTALL_AR.md` before installation.
 - The workflow uses the explicit `ubuntu-24.04` runner label and pins GitHub Actions to full commit SHAs.
 - The workflow builds and uploads a V6.1 Dylib and a complete source bundle. It does not run automatically for routine source edits.
 - Artifacts are retained for 7 days.
-- **Build status:** Previous V6 build #5 compiled, but the user reported a launch crash on-device. V6.1 is a compatibility rebuild with optional C function hooks disabled; its device behavior is not yet verified.
+- **Build status:** V6.1 compiled successfully in [GitHub Actions run #13](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50417409633). All 37 tests pass, the ARM64 Dylib and complete bundle were generated, and all bundled SHA-256 checks passed. Optional C hooks for Network.framework/CFNetwork are disabled; the core Objective-C HTTP hooks remain. This reduces startup-hook complexity but does not prove the original crash cause or guarantee a device fix. V6.1 has not yet been tested inside Roblox/LiveContainer on an iPhone.
 - No license file is included. Public visibility allows viewing and forking through GitHub, but does not grant additional reuse rights beyond applicable law and GitHub's terms.
