@@ -192,9 +192,10 @@ jobs:
         run: |
           set -euo pipefail
           bundle="release/Himayati-V6"
-          mkdir -p "$bundle/tools" "$bundle/tests"
+          mkdir -p "$bundle/tools" "$bundle/tests" "$bundle/.github/workflows"
           cp dist/Himayati.dylib "$bundle/Himayati.dylib"
           cp Tweak.xm Makefile Himayati.plist "$bundle/"
+          cp .github/workflows/build.yml "$bundle/.github/workflows/"
           cp README_AR.md README.md SECURITY_MODEL_AR.md INSTALL_AR.md V6_AUDIT_AR.md "$bundle/"
           cp tools/scan_lua.py tools/audit_lua_chain.py tools/fix_macho_load_name.py "$bundle/tools/"
           cp tests/test_scan_lua.py tests/test_remote_audit.py tests/test_network_hooks.py tests/test_macho_load_name.py tests/test_v6_source_contract.py "$bundle/tests/"
