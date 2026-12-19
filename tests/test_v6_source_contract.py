@@ -129,7 +129,8 @@ class V6SourceContractTests(unittest.TestCase):
     def test_theos_and_linux_toolchain_sources_are_pinned(self):
         self.assertIn("cdc3404953920f96877a4701ed083f64616d7d4c", WORKFLOW)
         self.assertIn('TOOLCHAIN_ASSET_ID: "124862108"', WORKFLOW)
-        self.assertIn("https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz", WORKFLOW)
+        self.assertIn('https://api.github.com/repos/L1ghtmann/llvm-project/releases/assets/$TOOLCHAIN_ASSET_ID', WORKFLOW)
+        self.assertIn('Authorization: Bearer $GH_TOKEN', WORKFLOW)
         self.assertIn("iOSToolchain-x86_64.tar.xz", WORKFLOW)
         self.assertIn("--retry 3 --retry-all-errors", WORKFLOW)
         self.assertIn("test-210562a", WORKFLOW)
