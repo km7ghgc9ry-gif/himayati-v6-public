@@ -30,7 +30,11 @@ typedef enum {
     HG_POLICY_REASON_UNVERIFIED_EXTERNAL_WRITE,
     HG_POLICY_REASON_ALLOWED_FIRST_PARTY,
     HG_POLICY_REASON_ALLOWED_EXTERNAL_READ,
-    HG_POLICY_REASON_HOST_CLASS_INVALID
+    HG_POLICY_REASON_HOST_CLASS_INVALID,
+    HG_POLICY_REASON_HOST_CLASS_MISMATCH,
+    HG_POLICY_REASON_UNSUPPORTED_METHOD,
+    HG_POLICY_REASON_FIRST_PARTY_SENSITIVE_REVIEW,
+    HG_POLICY_REASON_FIRST_PARTY_WRITE_REVIEW
 } HGPolicyReason;
 
 typedef enum {
@@ -68,12 +72,17 @@ typedef struct {
 
 /*
  * Pure policy evaluation. This function performs no I/O, logging, allocation,
- * networking, or Objective-C calls. The caller is responsible for parsing
- * requests and supplying normalized boolean indicators.
+ * networking, or Objective-C calls. The caller must provide a DNS hostname
+ * parsed from the URL and a host_class produced by HGHostClassify().
  *
- * REVIEW means the request could not be safely classified. It is not an
- * implicit ALLOW or BLOCK. A runtime adapter must choose and document how
- * REVIEW is handled before this engine is integrated into the live tweak.
+ * The engine independently reclassifies the hostname and rejects a mismatch,
+ * so a caller cannot mark an arbitrary host as first-party by supplying a
+ * forged enum value.
+ *
+ * REVIEW means the request could not be safely classified or lacks
+ * endpoint-specific authorization. It is not an implicit ALLOW or BLOCK.
+ * A runtime adapter must choose and document how REVIEW is handled before
+ * this engine is integrated into the live tweak.
  */
 HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input);
 

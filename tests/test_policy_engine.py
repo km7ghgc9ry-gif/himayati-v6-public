@@ -60,6 +60,10 @@ REASON_UNVERIFIED_EXTERNAL_WRITE = 12
 REASON_ALLOWED_FIRST_PARTY = 13
 REASON_ALLOWED_EXTERNAL_READ = 14
 REASON_HOST_CLASS_INVALID = 15
+REASON_HOST_CLASS_MISMATCH = 16
+REASON_UNSUPPORTED_METHOD = 17
+REASON_FIRST_PARTY_SENSITIVE_REVIEW = 18
+REASON_FIRST_PARTY_WRITE_REVIEW = 19
 
 HOST_INVALID = 0
 HOST_UNTRUSTED = 1
@@ -96,7 +100,7 @@ class PolicyEngineTests(unittest.TestCase):
         completed = subprocess.run(command, text=True, capture_output=True, check=False)
         if completed.returncode != 0:
             raise AssertionError(
-                "Policy engine compilation failed:\\n"
+                "Policy engine compilation failed:\n"
                 + completed.stdout
                 + completed.stderr
             )
@@ -142,6 +146,14 @@ class PolicyEngineTests(unittest.TestCase):
         request = PolicyInput(**encoded)
         return self.library.HGPolicyEvaluate(ctypes.byref(request))
 
+    def first_party(self, **overrides):
+        values = {
+            "host": "www.roblox.com",
+            "host_class": HOST_ROBLOX_EXACT,
+        }
+        values.update(overrides)
+        return self.evaluate(**values)
+
     def test_first_party_request_is_allowed_in_phase_one_policy(self):
         host_class = self.library.HGHostClassify(b"www.roblox.com")
         result = self.evaluate(host_class=host_class, host=b"www.roblox.com")
@@ -149,8 +161,7 @@ class PolicyEngineTests(unittest.TestCase):
         self.assertEqual(result.reason, REASON_ALLOWED_FIRST_PARTY)
 
     def test_panic_lock_precedes_first_party_allow_rule(self):
-        host_class = self.library.HGHostClassify(b"www.roblox.com")
-        result = self.evaluate(host_class=host_class, panic_mode=1)
+        result = self.first_party(panic_mode=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_PANIC_LOCK)
 
@@ -170,13 +181,37 @@ class PolicyEngineTests(unittest.TestCase):
         self.assertEqual(result.decision, ALLOW)
         self.assertEqual(result.reason, REASON_ALLOWED_EXTERNAL_READ)
 
+    def test_balanced_mode_allows_supported_safe_read_methods(self):
+        for method in (b"GET", b"HEAD", b"OPTIONS"):
+            with self.subTest(method=method):
+                result = self.evaluate(method=method)
+                self.assertEqual(result.decision, ALLOW)
+                self.assertEqual(result.reason, REASON_ALLOWED_EXTERNAL_READ)
+
     def test_balanced_mode_warns_on_external_write(self):
-        result = self.evaluate(method=b"post")
+        result = self.evaluate(method=b"POST")
         self.assertEqual(result.decision, WARN)
         self.assertEqual(result.reason, REASON_UNVERIFIED_EXTERNAL_WRITE)
 
+    def test_lowercase_method_token_is_not_treated_as_standard_uppercase(self):
+        result = self.evaluate(method=b"post")
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_UNSUPPORTED_METHOD)
+
+    def test_supported_safe_methods_allow_first_party_host(self):
+        for method in (b"GET", b"HEAD", b"OPTIONS"):
+            with self.subTest(method=method):
+                result = self.first_party(method=method)
+                self.assertEqual(result.decision, ALLOW)
+                self.assertEqual(result.reason, REASON_ALLOWED_FIRST_PARTY)
+
     def test_quarantined_external_host_is_blocked(self):
         result = self.evaluate(quarantined_host=1)
+        self.assertEqual(result.decision, BLOCK)
+        self.assertEqual(result.reason, REASON_QUARANTINED_HOST)
+
+    def test_quarantined_first_party_host_is_also_blocked(self):
+        result = self.first_party(quarantined_host=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_QUARANTINED_HOST)
 
@@ -186,29 +221,29 @@ class PolicyEngineTests(unittest.TestCase):
         self.assertEqual(result.reason, REASON_KNOWN_WEBHOOK)
         self.assertEqual(result.quarantine_host, 1)
 
-    def test_sensitive_header_is_blocked_and_quarantined(self):
+    def test_sensitive_header_is_blocked_and_quarantined_for_external_host(self):
         result = self.evaluate(has_sensitive_header=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_SENSITIVE_HEADER)
         self.assertEqual(result.quarantine_host, 1)
 
-    def test_sensitive_query_is_blocked_and_quarantined(self):
+    def test_sensitive_query_is_blocked_and_quarantined_for_external_host(self):
         result = self.evaluate(has_sensitive_query=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_SENSITIVE_QUERY)
         self.assertEqual(result.quarantine_host, 1)
 
-    def test_credential_marker_in_body_is_blocked(self):
+    def test_credential_marker_in_external_body_is_blocked(self):
         result = self.evaluate(body_has_credentials=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_CREDENTIAL_BODY)
 
-    def test_personal_identifiers_in_write_are_blocked(self):
+    def test_personal_identifiers_in_external_write_are_blocked(self):
         result = self.evaluate(method=b"PUT", body_has_personal_identifiers=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_PERSONAL_IDENTIFIER_WRITE)
 
-    def test_personal_identifier_on_read_does_not_trigger_write_rule(self):
+    def test_personal_identifier_on_external_read_does_not_trigger_write_rule(self):
         result = self.evaluate(method=b"GET", body_has_personal_identifiers=1)
         self.assertEqual(result.decision, ALLOW)
         self.assertEqual(result.reason, REASON_ALLOWED_EXTERNAL_READ)
@@ -247,6 +282,7 @@ class PolicyEngineTests(unittest.TestCase):
         result = self.evaluate(panic_mode=1)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.quarantine_host, 0)
+
     def test_suffix_attack_host_cannot_take_first_party_policy_path(self):
         host_class = self.library.HGHostClassify(b"www.roblox.com.attacker.example")
         result = self.evaluate(host_class=host_class, host=b"www.roblox.com.attacker.example")
@@ -256,7 +292,7 @@ class PolicyEngineTests(unittest.TestCase):
 
     def test_challenge_vendor_remains_third_party_in_strict_mode(self):
         host_class = self.library.HGHostClassify(b"cdn.arkoselabs.com")
-        result = self.evaluate(host_class=host_class, strict_mode=1)
+        result = self.evaluate(host_class=host_class, host=b"cdn.arkoselabs.com", strict_mode=1)
         self.assertEqual(host_class, HOST_CHALLENGE_VENDOR)
         self.assertEqual(result.decision, BLOCK)
         self.assertEqual(result.reason, REASON_STRICT_EXTERNAL)
@@ -266,6 +302,65 @@ class PolicyEngineTests(unittest.TestCase):
         self.assertEqual(result.decision, REVIEW)
         self.assertEqual(result.reason, REASON_HOST_CLASS_INVALID)
 
+    def test_forged_first_party_class_for_external_host_returns_review(self):
+        result = self.evaluate(host=b"collector.example", host_class=HOST_ROBLOX_EXACT)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_HOST_CLASS_MISMATCH)
+
+    def test_untrusted_class_for_real_first_party_host_returns_review(self):
+        result = self.evaluate(host=b"www.roblox.com", host_class=HOST_UNTRUSTED)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_HOST_CLASS_MISMATCH)
+
+    def test_sensitive_header_on_first_party_host_returns_review_not_allow(self):
+        result = self.first_party(has_sensitive_header=1)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_FIRST_PARTY_SENSITIVE_REVIEW)
+
+    def test_sensitive_query_on_first_party_host_returns_review_not_allow(self):
+        result = self.first_party(has_sensitive_query=1)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_FIRST_PARTY_SENSITIVE_REVIEW)
+
+    def test_credentials_in_first_party_body_returns_review_not_allow(self):
+        result = self.first_party(body_has_credentials=1)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_FIRST_PARTY_SENSITIVE_REVIEW)
+
+    def test_personal_identifiers_on_first_party_host_return_review(self):
+        result = self.first_party(body_has_personal_identifiers=1)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_FIRST_PARTY_SENSITIVE_REVIEW)
+
+    def test_first_party_write_requires_endpoint_specific_authorization(self):
+        for method in (b"POST", b"PUT", b"PATCH", b"DELETE"):
+            with self.subTest(method=method):
+                result = self.first_party(method=method)
+                self.assertEqual(result.decision, REVIEW)
+                self.assertEqual(result.reason, REASON_FIRST_PARTY_WRITE_REVIEW)
+
+    def test_incomplete_first_party_body_returns_review(self):
+        result = self.first_party(method=b"POST", body_inspection_incomplete=1)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_UNINSPECTABLE_BODY)
+
+    def test_unknown_external_method_returns_review_not_allow(self):
+        result = self.evaluate(method=b"PROPFIND")
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_UNSUPPORTED_METHOD)
+
+    def test_trace_and_connect_are_not_automatically_allowed(self):
+        for method in (b"TRACE", b"CONNECT"):
+            with self.subTest(method=method):
+                result = self.evaluate(method=method)
+                self.assertEqual(result.decision, REVIEW)
+                self.assertEqual(result.reason, REASON_UNSUPPORTED_METHOD)
+
+    def test_missing_method_returns_review_not_allow(self):
+        result = self.evaluate(method=None)
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_UNSUPPORTED_METHOD)
+
     def test_reason_and_decision_labels_are_stable(self):
         result = self.evaluate(method=b"POST")
         self.assertEqual(self.library.HGPolicyDecisionName(result.decision), b"WARN")
@@ -274,6 +369,16 @@ class PolicyEngineTests(unittest.TestCase):
             b"unverified-external-write",
         )
         self.assertEqual(self.library.HGPolicyRiskName(result.risk), b"MEDIUM")
+
+    def test_new_reason_labels_are_stable(self):
+        for reason, expected in (
+            (REASON_HOST_CLASS_MISMATCH, b"host-class-mismatch"),
+            (REASON_UNSUPPORTED_METHOD, b"unsupported-method"),
+            (REASON_FIRST_PARTY_SENSITIVE_REVIEW, b"first-party-sensitive-review"),
+            (REASON_FIRST_PARTY_WRITE_REVIEW, b"first-party-write-review"),
+        ):
+            with self.subTest(reason=reason):
+                self.assertEqual(self.library.HGPolicyReasonName(reason), expected)
 
 
 if __name__ == "__main__":
