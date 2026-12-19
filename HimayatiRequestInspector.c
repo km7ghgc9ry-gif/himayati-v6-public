@@ -7,6 +7,7 @@ typedef struct {
     size_t length;
     size_t position;
     size_t token_count;
+    int limit_exceeded;
 } HGJSONParser;
 
 static unsigned char hg_ascii_lower(unsigned char value) {
@@ -347,7 +348,11 @@ static int hg_json_value(HGJSONParser *p, HGRequestInspectorResult *result,
                          unsigned int depth) {
     unsigned char c;
     if (depth > HG_INSPECTOR_MAX_JSON_DEPTH ||
-        p->token_count++ >= HG_INSPECTOR_MAX_JSON_TOKENS) return 0;
+        p->token_count >= HG_INSPECTOR_MAX_JSON_TOKENS) {
+        p->limit_exceeded = 1;
+        return 0;
+    }
+    p->token_count++;
     hg_json_ws(p);
     if (p->position >= p->length) return 0;
     c = p->bytes[p->position];
@@ -360,13 +365,21 @@ static int hg_json_value(HGJSONParser *p, HGRequestInspectorResult *result,
     return hg_json_number(p);
 }
 
-static int hg_inspect_json(const unsigned char *body, size_t length,
-                           HGRequestInspectorResult *result) {
+static HGInspectorReason hg_inspect_json(const unsigned char *body, size_t length,
+                                         HGRequestInspectorResult *result) {
     HGJSONParser p;
-    p.bytes = body; p.length = length; p.position = 0u; p.token_count = 0u;
-    if (!hg_json_value(&p, result, 0u)) return 0;
+    p.bytes = body;
+    p.length = length;
+    p.position = 0u;
+    p.token_count = 0u;
+    p.limit_exceeded = 0;
+    if (!hg_json_value(&p, result, 0u)) {
+        return p.limit_exceeded ? HG_INSPECTOR_REASON_JSON_LIMIT
+                                : HG_INSPECTOR_REASON_MALFORMED_JSON;
+    }
     hg_json_ws(&p);
-    return p.position == p.length;
+    return p.position == p.length ? HG_INSPECTOR_REASON_OK
+                                  : HG_INSPECTOR_REASON_MALFORMED_JSON;
 }
 
 HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) {
@@ -453,8 +466,10 @@ HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) 
         if (input->body_kind == HG_INSPECTOR_BODY_FORM_URLENCODED) {
             hg_inspect_form(input->body, input->body_length, &result);
         } else if (input->body_kind == HG_INSPECTOR_BODY_JSON) {
-            if (!hg_inspect_json(input->body, input->body_length, &result)) {
-                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_MALFORMED_JSON,
+            HGInspectorReason json_reason =
+                hg_inspect_json(input->body, input->body_length, &result);
+            if (json_reason != HG_INSPECTOR_REASON_OK) {
+                hg_mark_incomplete(&result, json_reason,
                                    HG_ENDPOINT_DATA_CREDENTIALS |
                                    HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
             }
