@@ -30,6 +30,7 @@ REASON_AMBIGUOUS_ROUTE = 11
 REASON_WRITE_NOT_AUTHORIZED = 12
 REASON_DATA_NOT_AUTHORIZED = 13
 REASON_ALLOWED_EXACT_ROUTE = 14
+REASON_UNSUPPORTED_SCHEME = 15
 
 DATA_CREDENTIALS = 1 << 0
 DATA_PERSONAL = 1 << 1
@@ -51,6 +52,7 @@ class EndpointRule(ctypes.Structure):
 
 class EndpointInput(ctypes.Structure):
     _fields_ = [
+        ("scheme", ctypes.c_char_p),
         ("host", ctypes.c_char_p),
         ("method", ctypes.c_char_p),
         ("path", ctypes.c_char_p),
@@ -121,6 +123,7 @@ class EndpointPolicyTests(unittest.TestCase):
 
     def evaluate(self, rules=None, **overrides):
         values = {
+            "scheme": "https",
             "host": "www.roblox.com",
             "method": "GET",
             "path": "/__himayati_test__/read",
@@ -171,6 +174,16 @@ class EndpointPolicyTests(unittest.TestCase):
     def test_missing_method_requires_review(self):
         result = self.evaluate(method=None)
         self.assertEqual((result.decision, result.reason), (REVIEW, REASON_INVALID_INPUT))
+
+    def test_http_scheme_is_not_automatically_authorized(self):
+        result = self.evaluate(scheme="http")
+        self.assertEqual((result.decision, result.reason),
+                         (REVIEW, REASON_UNSUPPORTED_SCHEME))
+
+    def test_non_http_scheme_is_not_authorized(self):
+        result = self.evaluate(scheme="ftp")
+        self.assertEqual((result.decision, result.reason),
+                         (REVIEW, REASON_UNSUPPORTED_SCHEME))
 
     def test_third_party_host_never_uses_roblox_route_rule(self):
         result = self.evaluate(host="collector.example")
@@ -337,7 +350,7 @@ class EndpointPolicyTests(unittest.TestCase):
         self.assertEqual((result.decision, result.reason), (REVIEW, REASON_INVALID_RULESET))
 
     def test_null_rules_with_nonzero_count_requires_review(self):
-        request = EndpointInput(b"www.roblox.com", b"GET", b"/__himayati_test__/read", 0, 1, 0, 0)
+        request = EndpointInput(b"https", b"www.roblox.com", b"GET", b"/__himayati_test__/read", 0, 1, 0, 0)
         result = self.library.HGEndpointPolicyEvaluate(ctypes.byref(request), None, 1)
         self.assertEqual((result.decision, result.reason), (REVIEW, REASON_INVALID_RULESET))
 
