@@ -31,4 +31,4 @@ jobs:
           sudo apt-get install -y python3 build-essential
 
       - name: Compile and test the isolated C policy engine
-        run: python3 -m unittest discover -s tests -p 'test_policy_engine.py' -v
+        run: python3 -m unittest discover -s tests -p 'test_*policy.py' -v
