@@ -117,7 +117,7 @@ HGHostClass HGHostClassify(const char *hostname) {
     if (hostname == NULL) return HG_HOST_INVALID;
 
     length = hg_bounded_length(hostname, 254);
-    if (length == 0 || length > 253) return HG_HOST_INVALID;
+    if (length == 0 || length > 254) return HG_HOST_INVALID;
 
     /* Copy and lowercase ASCII without allocating memory. */
     for (index = 0; index < length; index++) {
