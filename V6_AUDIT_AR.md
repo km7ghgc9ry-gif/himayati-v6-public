@@ -39,7 +39,7 @@
 - لم يتم إثبات تحميل dylib أو ربط الخطافات داخل Roblox/LiveContainer.
 - لم يتم اختبار السلوك على iPhone فعلي.
 - لم يتم إثبات تغطية Delta/Executor أو Network.framework أو CFNetwork بالكامل.
-- لم تتم معالجة فجوة تحويلات HTTP في URLSession: `NSURLSessionTask -resume` يفحص الطلب الأولي، لكن V6 لا يعترض `URLSessionTaskDelegate` callback المسمى `willPerformHTTPRedirection`. قد يبقى تحويل من نطاق first-party مسموح إلى مضيف خارجي خارج سياسة الحظر الحالية. وتوضح Apple أن callback يخص جلسات default وephemeral، بينما جلسات background تتبع التحويلات تلقائياً.
+- لم تتم مراجعة تحويلات HTTP في URLSession بصورة تغطي كل أنواع الجلسات؛ `NSURLSessionTask -resume` يفحص الطلب الأولي، لكن V6 لا يعترض `URLSessionTaskDelegate` callback المسمى `willPerformHTTPRedirection`. قد يبقى تحويل من نطاق first-party مسموح إلى مضيف خارجي خارج سياسة الحظر الحالية. وتوضح Apple أن callback يخص جلسات default وephemeral، بينما جلسات background تتبع التحويلات تلقائياً.
 
 ## بوابة القبول قبل اعتبار V6 جاهزاً للاستخدام
 
