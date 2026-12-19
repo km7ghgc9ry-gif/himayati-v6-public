@@ -348,6 +348,12 @@ class RedirectPolicyTests(unittest.TestCase):
         self.assertEqual(result.event, EVENT_WOULD_ALLOW)
         self.assertEqual(result.origin_changed, 1)
 
+        def test_same_nonstandard_port_preserves_same_origin_flag_while_reviewing(self):
+        _, result = self.evaluate(source_port=8443, destination_port=8443)
+        self.assertEqual(result.event, EVENT_NEEDS_REVIEW)
+        self.assertEqual(result.reason, REASON_DESTINATION_PORT_NOT_443)
+        self.assertEqual(result.origin_changed, 0)
+
     def test_redirect_uses_actual_new_request_method_for_303(self):
         # For 303, URLSession normally supplies the effective new method.
         # The adapter must pass that method rather than infer it in this module.
