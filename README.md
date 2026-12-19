@@ -31,5 +31,5 @@ Read `SECURITY_MODEL_AR.md` and `INSTALL_AR.md` before installation.
 - The workflow uses the explicit `ubuntu-24.04` runner label and pins GitHub Actions to full commit SHAs.
 - The workflow builds and uploads a Dylib and a complete source bundle. It does not run automatically for routine source edits.
 - Artifacts are retained for 7 days.
-- **Build status:** V6 compiled successfully in GitHub Actions run [#3](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50414328332). All 42 tests passed; the ARM64 Dylib and complete bundle were generated and checksum-verified. The output targets iOS 15.0 using the iPhoneOS 16.5 SDK. It has **not** been installed or runtime-tested on an iPhone.
+- **Build status:** V6 compiled successfully in GitHub Actions run [#5](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50414914871). All 42 tests passed; the ARM64 Dylib and complete bundle were generated and checksum-verified. The output targets iOS 15.0 using the iPhoneOS 16.5 SDK. It has **not** been installed or runtime-tested on an iPhone.
 - No license file is included. Public visibility allows viewing and forking through GitHub, but does not grant additional reuse rights beyond applicable law and GitHub's terms.
