@@ -1,6 +1,8 @@
 #ifndef HIMAYATI_POLICY_H
 #define HIMAYATI_POLICY_H
 
+#include "HimayatiHostPolicy.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,7 +29,8 @@ typedef enum {
     HG_POLICY_REASON_STRICT_EXTERNAL,
     HG_POLICY_REASON_UNVERIFIED_EXTERNAL_WRITE,
     HG_POLICY_REASON_ALLOWED_FIRST_PARTY,
-    HG_POLICY_REASON_ALLOWED_EXTERNAL_READ
+    HG_POLICY_REASON_ALLOWED_EXTERNAL_READ,
+    HG_POLICY_REASON_HOST_CLASS_INVALID
 } HGPolicyReason;
 
 typedef enum {
@@ -45,7 +48,7 @@ typedef struct {
 
     int strict_mode;
     int panic_mode;
-    int first_party_roblox;
+    HGHostClass host_class;
     int quarantined_host;
     int known_webhook;
 
