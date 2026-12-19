@@ -2,6 +2,12 @@
 
 #include <string.h>
 
+typedef enum {
+    HG_FIELD_SOURCE_HEADER = 1,
+    HG_FIELD_SOURCE_QUERY,
+    HG_FIELD_SOURCE_BODY
+} HGFieldSource;
+
 typedef struct {
     const unsigned char *bytes;
     size_t length;
@@ -38,7 +44,7 @@ static void hg_mark_incomplete(HGRequestInspectorResult *result,
 }
 
 static void hg_classify_field_name(const unsigned char *name, size_t length,
-                                   int is_header, HGRequestInspectorResult *result) {
+                                   HGFieldSource source, HGRequestInspectorResult *result) {
     static const char *const credentials[] = {
         "authorization","proxy_authorization","cookie","cookie2","password","passwd",
         "token","access_token","refresh_token","api_key","apikey","key","auth",
@@ -67,7 +73,7 @@ static void hg_classify_field_name(const unsigned char *name, size_t length,
     for (i = 0u; i < sizeof(personal)/sizeof(personal[0]); i++) {
         if (hg_key_equals(name, length, personal[i])) { personal_match = 1; break; }
     }
-    if (is_header) {
+    if (source == HG_FIELD_SOURCE_HEADER) {
         for (i = 0u; i < sizeof(sensitive_headers)/sizeof(sensitive_headers[0]); i++) {
             if (hg_key_equals(name, length, sensitive_headers[i])) { header_match = 1; break; }
         }
@@ -75,13 +81,19 @@ static void hg_classify_field_name(const unsigned char *name, size_t length,
 
     if (credential_match) {
         result->data_flags |= HG_ENDPOINT_DATA_CREDENTIALS;
-        result->data_flags |= is_header ? HG_ENDPOINT_DATA_SENSITIVE_HEADERS
-                                        : HG_ENDPOINT_DATA_SENSITIVE_QUERY;
+        if (source == HG_FIELD_SOURCE_HEADER) {
+            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
+        } else if (source == HG_FIELD_SOURCE_QUERY) {
+            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_QUERY;
+        }
     }
     if (personal_match) {
         result->data_flags |= HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS;
-        result->data_flags |= is_header ? HG_ENDPOINT_DATA_SENSITIVE_HEADERS
-                                        : HG_ENDPOINT_DATA_SENSITIVE_QUERY;
+        if (source == HG_FIELD_SOURCE_HEADER) {
+            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
+        } else if (source == HG_FIELD_SOURCE_QUERY) {
+            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_QUERY;
+        }
     }
     if (header_match) result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
 }
@@ -131,7 +143,7 @@ static void hg_inspect_query(const char *query, size_t length,
                                    HG_ENDPOINT_DATA_SENSITIVE_QUERY);
             } else {
                 hg_classify_field_name((const unsigned char *)&query[start],
-                                       key_length, 0, result);
+                                       key_length, HG_FIELD_SOURCE_QUERY, result);
             }
             start = i + 1u;
         }
@@ -184,7 +196,7 @@ static void hg_inspect_form(const unsigned char *body, size_t length,
                                    HG_ENDPOINT_DATA_CREDENTIALS |
                                    HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
             } else {
-                hg_classify_field_name(body + start, key_length, 0, result);
+                hg_classify_field_name(body + start, key_length, HG_FIELD_SOURCE_BODY, result);
             }
             start = i + 1u;
         }
@@ -272,7 +284,7 @@ static int hg_json_object(HGJSONParser *p, HGRequestInspectorResult *result,
     }
     for (;;) {
         if (!hg_json_string(p, key, sizeof(key), &key_length, 1)) return 0;
-        hg_classify_field_name(key, key_length, 0, result);
+        hg_classify_field_name(key, key_length, HG_FIELD_SOURCE_BODY, result);
         hg_json_ws(p);
         if (p->position >= p->length || p->bytes[p->position] != ':') return 0;
         p->position++;
@@ -441,7 +453,7 @@ HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) 
                                HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
             continue;
         }
-        hg_classify_field_name((const unsigned char *)name, length, 1, &result);
+        hg_classify_field_name((const unsigned char *)name, length, HG_FIELD_SOURCE_HEADER, &result);
     }
 
     hg_inspect_query(input->query, input->query_length, &result);
