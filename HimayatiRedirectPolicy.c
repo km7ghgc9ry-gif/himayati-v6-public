@@ -181,7 +181,7 @@ HGRedirectResult HGRedirectPolicyEvaluate(const HGRedirectInput *input,
                                   HG_REDIRECT_REASON_DESTINATION_PORT_NOT_443,
                                   HG_REDIRECT_ACTION_PASS_THROUGH,
                                   HG_ENDPOINT_REVIEW,
-                                  HG_ENDPOINT_REASON_UNSUPPORTED_SCHEME,
+                                  HG_ENDPOINT_REASON_NONE,
                                   input->response_status,
                                   input->hop_number, origin_changed, -1);
     }
