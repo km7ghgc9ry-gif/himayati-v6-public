@@ -46,7 +46,7 @@
 
 - مراقبة كل اتصالات الشبكة أو كل واجهات iOS.
 - تغطية Network.framework وCFNetwork وBSD/raw sockets وWebSocket/WebRTC/QUIC ومسارات Delta/Executor الأصلية.
-- إعادة تقييم كل تحويلات HTTP؛ خطاف `NSURLSessionTask -resume` يفحص الطلب الأولي ولا يعترض `willPerformHTTPRedirection`.
+- لم تتم مراجعة تحويلات HTTP بالكامل؛ خطاف `NSURLSessionTask -resume` يفحص الطلب الأولي ولا يعترض `willPerformHTTPRedirection`.
 - فحص أجسام HTTP streams أو كل البيانات الثنائية والمشفرة.
 - كشف كل أنواع التعمية أو التحميل والتنفيذ الديناميكي في Luau.
 - اختبارات هجوم مصطنعة تؤكد صحة قرارات ALLOW/BLOCK/REVIEW.
