@@ -1,8 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <stdatomic.h>
-#import <Network/Network.h>
-#import <CFNetwork/CFNetwork.h>
 
 typedef NS_ENUM(NSInteger, HGDecision) {
     HGDecisionAllow = 0,
@@ -15,8 +13,6 @@ static atomic_bool HG_PanicMode = false;
 static atomic_int HG_Blocked = 0;
 static atomic_int HG_Warned = 0;
 static atomic_int HG_Observed = 0;
-static atomic_int HG_NWObserved = 0;
-static atomic_int HG_CFObserved = 0;
 
 static NSHashTable<NSURLSessionTask *> *HG_ExternalTasks;
 static dispatch_once_t HG_TaskOnce;
@@ -294,10 +290,9 @@ static void HG_SetLastEvent(NSString *host, NSString *reason, NSString *kind) {
 
 static void HG_UpdateUI(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        HG_Stats.text = [NSString stringWithFormat:@"ح:%d ت:%d URL:%d NW:%d CF:%d",
+        HG_Stats.text = [NSString stringWithFormat:@"ح:%d ت:%d URL:%d",
                          atomic_load(&HG_Blocked), atomic_load(&HG_Warned),
-                         atomic_load(&HG_Observed), atomic_load(&HG_NWObserved),
-                         atomic_load(&HG_CFObserved)];
+                         atomic_load(&HG_Observed)];
         HG_ModeLabel.text = atomic_load(&HG_StrictMode) ? @"الوضع: صارم" : @"الوضع: متوازن";
         HG_PanicButton.backgroundColor = atomic_load(&HG_PanicMode)
             ? [UIColor colorWithRed:0.65 green:0.08 blue:0.08 alpha:1]
@@ -312,116 +307,6 @@ static void HG_UpdateUI(void) {
 static void HG_LogSanitized(NSString *kind, NSString *host, NSString *reason) {
     // Privacy-first: host and rule only. No full URL, query, header, token, or body.
     NSLog(@"[Himayati] %@ host=%@ rule=%@", kind, host ?: @"unknown", reason ?: @"none");
-}
-
-static void HG_RecordFrameworkObservation(NSString *kind, NSString *host, BOOL cfNetwork) {
-    if (!host.length) return;
-    NSString *cleanHost = host.lowercaseString;
-    if (![cleanHost hasPrefix:@"<"] && HG_IsFirstPartyRobloxHost(cleanHost)) return;
-
-    if (cfNetwork) atomic_fetch_add(&HG_CFObserved, 1);
-    else atomic_fetch_add(&HG_NWObserved, 1);
-
-    // Keep only a bounded hostname or a generic endpoint type.
-    if (cleanHost.length > 120) cleanHost = [cleanHost substringToIndex:120];
-    HG_SetLastEvent(cleanHost, @"endpoint-observed-no-payload", kind);
-    HG_LogSanitized(kind, cleanHost, @"endpoint-observed-no-payload");
-    HG_UpdateUI();
-}
-
-static NSString *HG_NWHostForEndpoint(nw_endpoint_t endpoint) {
-    if (!endpoint) return @"<unknown-endpoint>";
-
-    nw_endpoint_type_t type = nw_endpoint_get_type(endpoint);
-    if (type == nw_endpoint_type_host) {
-        const char *host = nw_endpoint_get_hostname(endpoint);
-        return (host && host[0]) ? [NSString stringWithUTF8String:host] : @"<unknown-host>";
-    }
-    if (type == nw_endpoint_type_url) {
-        const char *rawURL = nw_endpoint_get_url(endpoint);
-        if (rawURL && rawURL[0]) {
-            NSString *urlText = [NSString stringWithUTF8String:rawURL];
-            NSURLComponents *parts = [NSURLComponents componentsWithString:urlText];
-            if (parts.host.length) return parts.host;
-        }
-        return @"<url-endpoint-unresolved>";
-    }
-    if (type == nw_endpoint_type_address) return @"<ip-endpoint-unclassified>";
-    if (type == nw_endpoint_type_bonjour_service) return @"<bonjour-endpoint-unclassified>";
-    return @"<endpoint-unclassified>";
-}
-
-static void HG_RecordNWEndpoint(nw_endpoint_t endpoint) {
-    HG_RecordFrameworkObservation(@"NW_CREATE", HG_NWHostForEndpoint(endpoint), NO);
-}
-
-static void HG_RecordCFNetworkURL(CFURLRef url, NSString *kind) {
-    if (!url) return;
-    CFStringRef schemeRef = CFURLCopyScheme(url);
-    NSString *scheme = schemeRef ? CFBridgingRelease(schemeRef) : nil;
-    if (!([scheme.lowercaseString isEqualToString:@"http"] ||
-          [scheme.lowercaseString isEqualToString:@"https"])) return;
-
-    CFStringRef hostRef = CFURLCopyHostName(url);
-    NSString *host = hostRef ? CFBridgingRelease(hostRef) : nil;
-    HG_RecordFrameworkObservation(kind, host, YES);
-}
-
-static void HG_RecordCFNetworkMessage(CFHTTPMessageRef request, NSString *kind) {
-    if (!request || !CFHTTPMessageIsRequest(request)) return;
-    CFURLRef url = CFHTTPMessageCopyRequestURL(request);
-    if (url) {
-        HG_RecordCFNetworkURL(url, kind);
-        CFRelease(url);
-    }
-}
-
-static void HG_TrackExternalTask(NSURLSessionTask *task) {
-    NSURLRequest *r = task.currentRequest ?: task.originalRequest;
-    if (!r.URL.host.length || HG_IsFirstPartyRobloxHost(r.URL.host)) return;
-    HG_InitState();
-    @synchronized (HG_ExternalTasks) {
-        [HG_ExternalTasks addObject:task];
-    }
-    atomic_fetch_add(&HG_Observed, 1);
-}
-
-static void HG_CancelTrackedTasksForHost(NSString *hostOrNil) {
-    HG_InitState();
-    NSArray<NSURLSessionTask *> *tasks;
-    @synchronized (HG_ExternalTasks) {
-        tasks = HG_ExternalTasks.allObjects;
-    }
-    for (NSURLSessionTask *task in tasks) {
-        NSURLRequest *r = task.currentRequest ?: task.originalRequest;
-        NSString *host = r.URL.host.lowercaseString ?: @"";
-        if (!hostOrNil || [host isEqualToString:hostOrNil]) [task cancel];
-    }
-}
-
-static void HG_RecordBlocked(NSURLRequest *request, NSString *reason, BOOL quarantineHost) {
-    NSString *host = HG_SafeHost(request);
-    atomic_fetch_add(&HG_Blocked, 1);
-
-    if (quarantineHost && host.length) {
-        HG_InitState();
-        @synchronized (HG_QuarantinedHosts) {
-            [HG_QuarantinedHosts addObject:host];
-        }
-        HG_CancelTrackedTasksForHost(host);
-    }
-
-    HG_SetLastEvent(host, reason, @"BLOCK");
-    HG_LogSanitized(@"BLOCK", host, reason);
-    HG_UpdateUI();
-}
-
-static void HG_RecordWarning(NSURLRequest *request, NSString *reason) {
-    atomic_fetch_add(&HG_Warned, 1);
-    NSString *host = HG_SafeHost(request);
-    HG_SetLastEvent(host, reason, @"WARN");
-    HG_LogSanitized(@"WARN", host, reason);
-    HG_UpdateUI();
 }
 
 @interface HGPanelActions : NSObject
@@ -479,8 +364,6 @@ static void HG_RecordWarning(NSURLRequest *request, NSString *reason) {
     atomic_store(&HG_Blocked, 0);
     atomic_store(&HG_Warned, 0);
     atomic_store(&HG_Observed, 0);
-    atomic_store(&HG_NWObserved, 0);
-    atomic_store(&HG_CFObserved, 0);
     HG_InitState();
     @synchronized (HG_QuarantinedHosts) { [HG_QuarantinedHosts removeAllObjects]; }
     HG_LastEvent.text = @"لا توجد أحداث مسجلة";
@@ -612,7 +495,7 @@ static void HG_ShowPanel(void) {
 
     HG_Stats = HG_Label(CGRectMake(10, 25, 232, 19), 10,
                         [UIColor colorWithWhite:0.88 alpha:1]);
-    HG_Stats.text = @"ح:0 ت:0 URL:0 NW:0 CF:0";
+    HG_Stats.text = @"ح:0 ت:0 URL:0";
     [HG_Body addSubview:HG_Stats];
 
     HG_LastEvent = HG_Label(CGRectMake(10, 46, 232, 26), 9,
@@ -713,32 +596,6 @@ static void HG_TryShowPanel(NSUInteger remaining) {
 }
 %end
 
-%hookf(nw_connection_t, nw_connection_create,
-       nw_endpoint_t endpoint, nw_parameters_t parameters) {
-    // Creation-time observation only. Do not cancel or alter the connection.
-    HG_RecordNWEndpoint(endpoint);
-    return %orig;
-}
-
-%hookf(CFHTTPMessageRef, CFHTTPMessageCreateRequest,
-       CFAllocatorRef alloc, CFStringRef requestMethod,
-       CFURLRef url, CFStringRef httpVersion) {
-    // Record only the host. The request method, headers, query, and body are not retained.
-    HG_RecordCFNetworkURL(url, @"CFHTTPMessageCreateRequest");
-    return %orig;
-}
-
-%hookf(CFReadStreamRef, CFReadStreamCreateForHTTPRequest,
-       CFAllocatorRef alloc, CFHTTPMessageRef request) {
-    HG_RecordCFNetworkMessage(request, @"CFReadStreamCreateForHTTPRequest");
-    return %orig;
-}
-
-%hookf(CFReadStreamRef, CFReadStreamCreateForStreamedHTTPRequest,
-       CFAllocatorRef alloc, CFHTTPMessageRef requestHeaders, CFReadStreamRef body) {
-    HG_RecordCFNetworkMessage(requestHeaders, @"CFReadStreamCreateForStreamedHTTPRequest");
-    return %orig;
-}
 
 %end
 
