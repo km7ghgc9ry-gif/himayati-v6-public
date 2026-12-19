@@ -221,6 +221,11 @@ class RequestInspectorTests(unittest.TestCase):
         self.assertEqual(result.data_flags, CREDENTIALS)
         self.assertEqual(result.inspection_complete, 1)
 
+    def test_form_body_does_not_set_query_flag(self):
+        result = self.inspect(body="access_token=value", body_kind=BODY_FORM)
+        self.assertEqual(result.data_flags, CREDENTIALS)
+        self.assertEqual(result.data_flags & SENSITIVE_QUERY, 0)
+
     def test_form_body_detects_personal_field(self):
         result = self.inspect(body="user_id=123", body_kind=BODY_FORM)
         self.assertEqual(result.data_flags, PERSONAL)
@@ -239,6 +244,11 @@ class RequestInspectorTests(unittest.TestCase):
         result = self.inspect(body='{"profile":{"access_token":"secret"}}', body_kind=BODY_JSON)
         self.assertEqual(result.data_flags, CREDENTIALS)
         self.assertEqual(result.inspection_complete, 1)
+
+    def test_json_body_does_not_set_query_flag(self):
+        result = self.inspect(body='{"access_token":"secret"}', body_kind=BODY_JSON)
+        self.assertEqual(result.data_flags, CREDENTIALS)
+        self.assertEqual(result.data_flags & SENSITIVE_QUERY, 0)
 
     def test_nested_json_personal_identifier_is_detected(self):
         result = self.inspect(body='{"player":{"device_id":"123"}}', body_kind=BODY_JSON)
