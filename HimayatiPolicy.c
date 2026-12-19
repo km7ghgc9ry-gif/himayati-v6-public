@@ -46,20 +46,20 @@ static HGMethodClass hg_classify_method(const char *method) {
     }
 
     /*
-     * Only methods with deliberately supported policy semantics are accepted
-     * here. TRACE is defined as safe by HTTP semantics, but is intentionally
-     * not auto-allowed by this application policy.
+     * HTTP method tokens are case-sensitive. Only methods with deliberately
+     * supported policy semantics are accepted here. TRACE is not auto-allowed
+     * by this application policy even though HTTP defines it as safe.
      */
-    if (hg_ascii_equal_ignore_case(method, "GET") ||
-        hg_ascii_equal_ignore_case(method, "HEAD") ||
-        hg_ascii_equal_ignore_case(method, "OPTIONS")) {
+    if (strcmp(method, "GET") == 0 ||
+        strcmp(method, "HEAD") == 0 ||
+        strcmp(method, "OPTIONS") == 0) {
         return HG_METHOD_SAFE_READ;
     }
 
-    if (hg_ascii_equal_ignore_case(method, "POST") ||
-        hg_ascii_equal_ignore_case(method, "PUT") ||
-        hg_ascii_equal_ignore_case(method, "PATCH") ||
-        hg_ascii_equal_ignore_case(method, "DELETE")) {
+    if (strcmp(method, "POST") == 0 ||
+        strcmp(method, "PUT") == 0 ||
+        strcmp(method, "PATCH") == 0 ||
+        strcmp(method, "DELETE") == 0) {
         return HG_METHOD_WRITE;
     }
 
