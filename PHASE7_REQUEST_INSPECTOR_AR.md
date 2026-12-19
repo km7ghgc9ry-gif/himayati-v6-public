@@ -14,6 +14,7 @@
 - أسماء مفاتيح Query دون قيمها. الاسم المشفر بـPercent-Encoding أو Plus-Encoding يؤدي إلى نتيجة غير مكتملة بدلاً من تجاهله.
 - حقول JSON المتداخلة مع محلل محدود العمق والرموز، مع التعرف على مفاتيح ASCII المهروبة مثل access\u005ftoken.
 - حقول application/x-www-form-urlencoded.
+- تُفصل أعلام حقول الجسم عن أعلام Query: حقول JSON/Form لا تنتج SENSITIVE_QUERY.
 - علامات اعتماد محددة داخل الجسم مثل .ROBLOSECURITY وBearer وaccess_token.
 
 ## حدود الفحص
