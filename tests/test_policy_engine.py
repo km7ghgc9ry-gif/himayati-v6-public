@@ -189,9 +189,21 @@ class PolicyEngineTests(unittest.TestCase):
                 self.assertEqual(result.reason, REASON_ALLOWED_EXTERNAL_READ)
 
     def test_balanced_mode_warns_on_external_write(self):
-        result = self.evaluate(method=b"post")
+        result = self.evaluate(method=b"POST")
         self.assertEqual(result.decision, WARN)
         self.assertEqual(result.reason, REASON_UNVERIFIED_EXTERNAL_WRITE)
+
+    def test_lowercase_method_token_is_not_treated_as_standard_uppercase(self):
+        result = self.evaluate(method=b"post")
+        self.assertEqual(result.decision, REVIEW)
+        self.assertEqual(result.reason, REASON_UNSUPPORTED_METHOD)
+
+    def test_supported_safe_methods_allow_first_party_host(self):
+        for method in (b"GET", b"HEAD", b"OPTIONS"):
+            with self.subTest(method=method):
+                result = self.first_party(method=method)
+                self.assertEqual(result.decision, ALLOW)
+                self.assertEqual(result.reason, REASON_ALLOWED_FIRST_PARTY)
 
     def test_quarantined_external_host_is_blocked(self):
         result = self.evaluate(quarantined_host=1)
