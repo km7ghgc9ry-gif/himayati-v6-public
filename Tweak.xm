@@ -309,6 +309,54 @@ static void HG_LogSanitized(NSString *kind, NSString *host, NSString *reason) {
     NSLog(@"[Himayati] %@ host=%@ rule=%@", kind, host ?: @"unknown", reason ?: @"none");
 }
 
+static void HG_TrackExternalTask(NSURLSessionTask *task) {
+    NSURLRequest *r = task.currentRequest ?: task.originalRequest;
+    if (!r.URL.host.length || HG_IsFirstPartyRobloxHost(r.URL.host)) return;
+    HG_InitState();
+    @synchronized (HG_ExternalTasks) {
+        [HG_ExternalTasks addObject:task];
+    }
+    atomic_fetch_add(&HG_Observed, 1);
+}
+
+static void HG_CancelTrackedTasksForHost(NSString *hostOrNil) {
+    HG_InitState();
+    NSArray<NSURLSessionTask *> *tasks;
+    @synchronized (HG_ExternalTasks) {
+        tasks = HG_ExternalTasks.allObjects;
+    }
+    for (NSURLSessionTask *task in tasks) {
+        NSURLRequest *r = task.currentRequest ?: task.originalRequest;
+        NSString *host = r.URL.host.lowercaseString ?: @"";
+        if (!hostOrNil || [host isEqualToString:hostOrNil]) [task cancel];
+    }
+}
+
+static void HG_RecordBlocked(NSURLRequest *request, NSString *reason, BOOL quarantineHost) {
+    NSString *host = HG_SafeHost(request);
+    atomic_fetch_add(&HG_Blocked, 1);
+
+    if (quarantineHost && host.length) {
+        HG_InitState();
+        @synchronized (HG_QuarantinedHosts) {
+            [HG_QuarantinedHosts addObject:host];
+        }
+        HG_CancelTrackedTasksForHost(host);
+    }
+
+    HG_SetLastEvent(host, reason, @"BLOCK");
+    HG_LogSanitized(@"BLOCK", host, reason);
+    HG_UpdateUI();
+}
+
+static void HG_RecordWarning(NSURLRequest *request, NSString *reason) {
+    atomic_fetch_add(&HG_Warned, 1);
+    NSString *host = HG_SafeHost(request);
+    HG_SetLastEvent(host, reason, @"WARN");
+    HG_LogSanitized(@"WARN", host, reason);
+    HG_UpdateUI();
+}
+
 @interface HGPanelActions : NSObject
 - (void)minimize;
 - (void)hide;
