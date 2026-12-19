@@ -236,6 +236,7 @@ class RedirectPolicyTests(unittest.TestCase):
         self.assertEqual(result.event, EVENT_NEEDS_REVIEW)
         self.assertEqual(result.reason, REASON_DESTINATION_PORT_NOT_443)
         self.assertEqual(result.action, ACTION_PASS_THROUGH)
+        self.assertEqual(result.destination_reason, 0)
 
     def test_redirect_status_codes_supported_by_model(self):
         for status in (300, 301, 302, 303, 307, 308):
