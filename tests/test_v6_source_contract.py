@@ -182,9 +182,11 @@ class V6SourceContractTests(unittest.TestCase):
         self.assertIn("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683", WORKFLOW)
         self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", WORKFLOW)
 
-    def test_release_bundle_includes_audit_and_all_source_tests(self):
+    def test_release_bundle_includes_audit_all_tests_and_workflow(self):
         self.assertIn("V6_AUDIT_AR.md", WORKFLOW)
         self.assertIn("tests/test_v6_source_contract.py", WORKFLOW)
+        self.assertIn('mkdir -p "$bundle/tools" "$bundle/tests" "$bundle/.github/workflows"', WORKFLOW)
+        self.assertIn('cp .github/workflows/build.yml "$bundle/.github/workflows/"', WORKFLOW)
 
 
 if __name__ == "__main__":
