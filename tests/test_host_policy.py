@@ -158,6 +158,21 @@ class HostPolicyTests(unittest.TestCase):
     def test_ipv4_literal_is_untrusted_not_first_party(self):
         self.assertEqual(self.classify("192.0.2.10"), UNTRUSTED)
 
+    def test_maximum_length_dns_name_is_valid_but_untrusted(self):
+        host = ("a" * 63) + "." + ("b" * 63) + "." + ("c" * 63) + "." + ("d" * 61)
+        self.assertEqual(len(host), 253)
+        self.assertEqual(self.classify(host), UNTRUSTED)
+
+    def test_maximum_length_absolute_dns_name_with_terminal_dot_is_valid(self):
+        host = ("a" * 63) + "." + ("b" * 63) + "." + ("c" * 63) + "." + ("d" * 61) + "."
+        self.assertEqual(len(host), 254)
+        self.assertEqual(self.classify(host), UNTRUSTED)
+
+    def test_overlong_total_dns_name_is_invalid(self):
+        host = ("a" * 63) + "." + ("b" * 63) + "." + ("c" * 63) + "." + ("d" * 62)
+        self.assertGreater(len(host), 253)
+        self.assertEqual(self.classify(host), INVALID)
+
     def test_host_class_labels_are_stable(self):
         self.assertEqual(self.library.HGHostClassName(ROBLOX_EXACT), b"ROBLOX_DOCUMENTED_EXACT")
         self.assertEqual(self.library.HGHostClassName(CHALLENGE_VENDOR_EXACT), b"REQUIRED_CHALLENGE_VENDOR_EXACT")
