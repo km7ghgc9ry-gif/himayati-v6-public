@@ -470,7 +470,7 @@ static void HG_ShowPanel(void) {
     [HG_Panel addSubview:HG_Header];
 
     UILabel *title = HG_Label(CGRectMake(10, 0, 165, 38), 13, UIColor.whiteColor);
-    title.text = @"🛡 حمايتي V6";
+    title.text = @"🛡 حمايتي V6.1";
     title.font = [UIFont boldSystemFontOfSize:13];
     [HG_Header addSubview:title];
 
@@ -624,6 +624,6 @@ static void HG_TryShowPanel(NSUInteger remaining) {
             HG_TryShowPanel(40);
         });
 
-        HG_LogSanitized(@"START", @"local", @"Himayati V6 initialized");
+        HG_LogSanitized(@"START", @"local", @"Himayati V6.1 initialized");
     }
 }
