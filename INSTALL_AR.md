@@ -1,4 +1,4 @@
-# تثبيت واستخدام حمايتي V6.1
+# تثبيت واستخدام حمايتي V6.1.1
 
 ## محتويات الحزمة
 - Himayati.dylib: ملف الإضافة المخصص لبيئة LiveContainer/TweakLoader.
@@ -53,11 +53,11 @@ python3 tools/audit_lua_chain.py sample.lua --fetch-remote
 في هذا المستودع العام، Workflow على `main` يدوي فقط ولا يعمل عند Push. لا يبدأ البناء إلا بعد تفعيل `confirm_build` صراحةً.
 
 1. افتح تبويب Actions في مستودع `himayati-v6-public`.
-2. اختر Workflow باسم Build Himayati.
+2. اختر Workflow باسم Build Himayati V6.1.
 3. اضغط Run workflow واختر الفرع `main`.
 4. لا تفعّل `confirm_build` إلا عندما تكون مستعداً لبدء البناء. إذا بقي غير محدد، يتم تخطي Job ولا يُخصص Runner.
-5. بعد نجاح البناء، نزّل `Himayati-V6-Complete` وراجع `Build-Info.txt` و`SHA256SUMS.txt`.
+5. بعد نجاح البناء، نزّل `Himayati-V6.1-Complete` وراجع `Build-Info.txt` و`SHA256SUMS.txt`.
 
-**حالة البناء:** أصبح ملف `Himayati.dylib` المبني متاحاً ضمن Artifact باسم `Himayati-V6-dylib` في [تشغيل البناء الناجح رقم 5](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50414914871)، والحزمة الكاملة باسم `Himayati-V6-Complete`. نجحت الاختبارات الـ42 وفحوص Mach-O والاعتمادية وبصمات SHA-256. هذا إثبات تجميع فقط؛ لم يتم تحميل Dylib أو اختباره داخل LiveContainer/Roblox على iPhone بعد.
+**حالة البناء:** أصبح ملف `Himayati.dylib` المبني متاحاً ضمن Artifact باسم `Himayati-V6.1-dylib` في [تشغيل البناء الناجح رقم 5](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50414914871)، والحزمة الكاملة باسم `Himayati-V6-Complete`. نجحت الاختبارات الـ42 وفحوص Mach-O والاعتمادية وبصمات SHA-256. هذا إثبات تجميع فقط؛ لم يتم تحميل Dylib أو اختباره داخل LiveContainer/Roblox على iPhone بعد.
 
 لا يعمل البناء تلقائياً عند حفظ Commit. مدة الاحتفاظ بالـArtifacts هي 7 أيام. نجاح البناء لا يثبت وحده أن الإضافة تعمل داخل Roblox؛ يلزم اختبار تحميل فعلي على بيئة تجريبية.
