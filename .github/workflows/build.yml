@@ -52,7 +52,7 @@ jobs:
 
           # Validate the exact public LLVM release and asset identity before download.
           release_api="https://api.github.com/repos/L1ghtmann/llvm-project/releases/tags/test-210562a"
-          asset_api="https://api.github.com/repos/L1ghtmann/llvm-project/releases/assets/$TOOLCHAIN_ASSET_ID"
+          toolchain_url="https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz"
           tag_api="https://api.github.com/repos/L1ghtmann/llvm-project/git/ref/tags/test-210562a"
           curl -fsSL "$tag_api" -o "$RUNNER_TEMP/toolchain-tag.json"
           python3 -c 'import json,sys; x=json.load(open(sys.argv[1], encoding="utf-8")); assert x["ref"] == "refs/tags/test-210562a"; assert x["object"]["sha"] == "e99a150316ad22ad595d679c4a94e2d3938992cf", "Toolchain tag target changed"' "$RUNNER_TEMP/toolchain-tag.json"
@@ -73,7 +73,7 @@ jobs:
           PY
 
           mkdir -p "$HOME/theos/toolchain"
-          curl -fL -H "Accept: application/octet-stream" "$asset_api" -o "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz"
+          curl -fL --retry 3 --retry-all-errors "$toolchain_url" -o "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz"
           test "$(stat -c '%s' "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz")" -eq 86163280
           sha256sum "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz" | tee "$RUNNER_TEMP/toolchain.sha256"
           tar -xJf "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz" -C "$HOME/theos/toolchain"
