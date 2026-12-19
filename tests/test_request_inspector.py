@@ -33,6 +33,7 @@ REASON_INCOMPLETE_BODY = 8
 REASON_UNSUPPORTED_BODY_KIND = 9
 REASON_MALFORMED_FORM = 10
 REASON_MALFORMED_JSON = 11
+REASON_JSON_LIMIT = 12
 
 
 class InspectorInput(ctypes.Structure):
@@ -263,7 +264,13 @@ class RequestInspectorTests(unittest.TestCase):
         body = '{"a":' * 18 + "0" + "}" * 18
         result = self.inspect(body=body, body_kind=BODY_JSON)
         self.assertEqual(result.inspection_complete, 0)
-        self.assertEqual(result.reason, REASON_MALFORMED_JSON)
+        self.assertEqual(result.reason, REASON_JSON_LIMIT)
+
+    def test_json_token_limit_forces_incomplete(self):
+        body = "[" + ",".join(["0"] * 4100) + "]"
+        result = self.inspect(body=body, body_kind=BODY_JSON)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.reason, REASON_JSON_LIMIT)
 
     def test_body_size_limit_forces_incomplete(self):
         result = self.inspect(body="x" * 32769, body_kind=BODY_FORM)
