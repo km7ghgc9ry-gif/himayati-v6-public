@@ -171,6 +171,11 @@ HGRedirectResult HGRedirectPolicyEvaluate(const HGRedirectInput *input,
                                   input->hop_number, 0, -1);
     }
 
+    origin_changed =
+        !hg_redirect_ascii_equal(input->source_scheme, input->destination.scheme) ||
+        !hg_redirect_host_equal(input->source_host, input->destination.host) ||
+        input->source_port != input->destination_port;
+
     if (input->destination_port != 443u) {
         return hg_redirect_result(HG_REDIRECT_EVENT_NEEDS_REVIEW,
                                   HG_REDIRECT_REASON_DESTINATION_PORT_NOT_443,
@@ -178,13 +183,8 @@ HGRedirectResult HGRedirectPolicyEvaluate(const HGRedirectInput *input,
                                   HG_ENDPOINT_REVIEW,
                                   HG_ENDPOINT_REASON_UNSUPPORTED_SCHEME,
                                   input->response_status,
-                                  input->hop_number, 1, -1);
+                                  input->hop_number, origin_changed, -1);
     }
-
-    origin_changed =
-        !hg_redirect_ascii_equal(input->source_scheme, input->destination.scheme) ||
-        !hg_redirect_host_equal(input->source_host, input->destination.host) ||
-        input->source_port != input->destination_port;
 
     /*
      * Evaluate the concrete newRequest fields. The HTTP status is deliberately
