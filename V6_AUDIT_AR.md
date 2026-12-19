@@ -27,7 +27,7 @@
 
 ## ما تم التحقق منه في بناء V6
 
-- نجحت اختبارات Python الـ42 في GitHub Actions run #3 (`50414328332`).
+- نجحت اختبارات Python الـ42 في GitHub Actions run #5 (`50414914871`).
 - نجح بناء Theos وإنتاج `Himayati.dylib` بصيغة Mach-O 64-bit arm64.
 - يعلن Mach-O منصة iOS، وSDK 16.5، والحد الأدنى iOS 15.0.
 - نجح تعديل install name وفحص اعتماد Substrate إلى `@rpath/CydiaSubstrate.framework/CydiaSubstrate`.
