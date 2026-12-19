@@ -222,7 +222,7 @@ jobs:
             find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           )
           mkdir -p dist
-          (cd release && zip -rq "$GITHUB_WORKSPACE/dist/Himayati-V6.1-Complete.zip" "Himayati-V6")
+          (cd release && zip -rq "$GITHUB_WORKSPACE/dist/Himayati-V6.1-Complete.zip" "Himayati-V6.1")
           test -s dist/Himayati-V6-Complete.zip
 
       - name: Upload complete V6 bundle
