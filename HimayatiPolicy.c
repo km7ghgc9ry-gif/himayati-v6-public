@@ -3,6 +3,13 @@
 #include <stddef.h>
 #include <string.h>
 
+typedef enum {
+    HG_METHOD_INVALID = 0,
+    HG_METHOD_SAFE_READ,
+    HG_METHOD_WRITE,
+    HG_METHOD_UNSUPPORTED
+} HGMethodClass;
+
 static int hg_has_text(const char *value) {
     return value != NULL && value[0] != '\0';
 }
@@ -33,11 +40,30 @@ static int hg_is_http_scheme(const char *scheme) {
            hg_ascii_equal_ignore_case(scheme, "https");
 }
 
-static int hg_is_write_method(const char *method) {
-    return hg_ascii_equal_ignore_case(method, "POST") ||
-           hg_ascii_equal_ignore_case(method, "PUT") ||
-           hg_ascii_equal_ignore_case(method, "PATCH") ||
-           hg_ascii_equal_ignore_case(method, "DELETE");
+static HGMethodClass hg_classify_method(const char *method) {
+    if (!hg_has_text(method)) {
+        return HG_METHOD_INVALID;
+    }
+
+    /*
+     * Only methods with deliberately supported policy semantics are accepted
+     * here. TRACE is defined as safe by HTTP semantics, but is intentionally
+     * not auto-allowed by this application policy.
+     */
+    if (hg_ascii_equal_ignore_case(method, "GET") ||
+        hg_ascii_equal_ignore_case(method, "HEAD") ||
+        hg_ascii_equal_ignore_case(method, "OPTIONS")) {
+        return HG_METHOD_SAFE_READ;
+    }
+
+    if (hg_ascii_equal_ignore_case(method, "POST") ||
+        hg_ascii_equal_ignore_case(method, "PUT") ||
+        hg_ascii_equal_ignore_case(method, "PATCH") ||
+        hg_ascii_equal_ignore_case(method, "DELETE")) {
+        return HG_METHOD_WRITE;
+    }
+
+    return HG_METHOD_UNSUPPORTED;
 }
 
 static HGPolicyResult hg_result(HGPolicyDecision decision,
@@ -53,7 +79,8 @@ static HGPolicyResult hg_result(HGPolicyDecision decision,
 }
 
 HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
-    int is_write;
+    HGHostClass actual_host_class;
+    HGMethodClass method_class;
 
     if (input == NULL || !hg_has_text(input->scheme) || !hg_has_text(input->host)) {
         return hg_result(HG_POLICY_REVIEW,
@@ -69,6 +96,26 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
                          0);
     }
 
+    /* Emergency lock takes precedence over trust classification and allow rules. */
+    if (input->panic_mode) {
+        return hg_result(HG_POLICY_BLOCK,
+                         HG_POLICY_REASON_PANIC_LOCK,
+                         HG_POLICY_RISK_HIGH,
+                         0);
+    }
+
+    /*
+     * Never trust host_class by itself. Recompute it from the supplied DNS
+     * hostname and reject any disagreement between the caller and this engine.
+     */
+    actual_host_class = HGHostClassify(input->host);
+    if (actual_host_class == HG_HOST_INVALID) {
+        return hg_result(HG_POLICY_REVIEW,
+                         HG_POLICY_REASON_INVALID_INPUT,
+                         HG_POLICY_RISK_MEDIUM,
+                         0);
+    }
+
     if (input->host_class < HG_HOST_UNTRUSTED ||
         input->host_class > HG_HOST_REQUIRED_CHALLENGE_VENDOR_EXACT) {
         return hg_result(HG_POLICY_REVIEW,
@@ -77,15 +124,15 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
                          0);
     }
 
-    /* Emergency lock must take precedence over the first-party fast path. */
-    if (input->panic_mode) {
-        return hg_result(HG_POLICY_BLOCK,
-                         HG_POLICY_REASON_PANIC_LOCK,
+    if (input->host_class != actual_host_class) {
+        return hg_result(HG_POLICY_REVIEW,
+                         HG_POLICY_REASON_HOST_CLASS_MISMATCH,
                          HG_POLICY_RISK_HIGH,
                          0);
     }
 
-    if (input->quarantined_host && input->host_class != HG_HOST_ROBLOX_DOCUMENTED_EXACT) {
+    /* Quarantine now applies even to an otherwise documented first-party host. */
+    if (input->quarantined_host) {
         return hg_result(HG_POLICY_BLOCK,
                          HG_POLICY_REASON_QUARANTINED_HOST,
                          HG_POLICY_RISK_HIGH,
@@ -99,15 +146,50 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
                          1);
     }
 
-    /*
-     * Only hosts classified by the exact-match HostPolicy module receive this
-     * first-party path. Unknown Roblox subdomains and challenge vendors remain
-     * third-party and continue through the regular policy rules.
-     */
-    if (input->host_class == HG_HOST_ROBLOX_DOCUMENTED_EXACT) {
-        return hg_result(HG_POLICY_ALLOW,
-                         HG_POLICY_REASON_ALLOWED_FIRST_PARTY,
-                         HG_POLICY_RISK_NONE,
+    method_class = hg_classify_method(input->method);
+
+    if (actual_host_class == HG_HOST_ROBLOX_DOCUMENTED_EXACT) {
+        /*
+         * A documented hostname is not blanket permission to send credentials
+         * or personal data. Legitimate Roblox authentication may require some
+         * of these signals, so this isolated engine returns REVIEW rather than
+         * breaking login with a blanket BLOCK. A future route policy must
+         * authorize exact host + method + path + data purpose.
+         */
+        if (input->has_sensitive_header ||
+            input->has_sensitive_query ||
+            input->body_has_credentials ||
+            input->body_has_personal_identifiers) {
+            return hg_result(HG_POLICY_REVIEW,
+                             HG_POLICY_REASON_FIRST_PARTY_SENSITIVE_REVIEW,
+                             HG_POLICY_RISK_HIGH,
+                             0);
+        }
+
+        if (input->body_inspection_incomplete) {
+            return hg_result(HG_POLICY_REVIEW,
+                             HG_POLICY_REASON_UNINSPECTABLE_BODY,
+                             HG_POLICY_RISK_MEDIUM,
+                             0);
+        }
+
+        if (method_class == HG_METHOD_SAFE_READ) {
+            return hg_result(HG_POLICY_ALLOW,
+                             HG_POLICY_REASON_ALLOWED_FIRST_PARTY,
+                             HG_POLICY_RISK_NONE,
+                             0);
+        }
+
+        if (method_class == HG_METHOD_WRITE) {
+            return hg_result(HG_POLICY_REVIEW,
+                             HG_POLICY_REASON_FIRST_PARTY_WRITE_REVIEW,
+                             HG_POLICY_RISK_HIGH,
+                             0);
+        }
+
+        return hg_result(HG_POLICY_REVIEW,
+                         HG_POLICY_REASON_UNSUPPORTED_METHOD,
+                         HG_POLICY_RISK_MEDIUM,
                          0);
     }
 
@@ -132,29 +214,6 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
                          1);
     }
 
-    is_write = hg_is_write_method(input->method);
-
-    if (is_write && input->body_has_personal_identifiers) {
-        return hg_result(HG_POLICY_BLOCK,
-                         HG_POLICY_REASON_PERSONAL_IDENTIFIER_WRITE,
-                         HG_POLICY_RISK_HIGH,
-                         1);
-    }
-
-    if (input->body_inspection_incomplete) {
-        if (input->strict_mode) {
-            return hg_result(HG_POLICY_BLOCK,
-                             HG_POLICY_REASON_STRICT_EXTERNAL,
-                             HG_POLICY_RISK_HIGH,
-                             0);
-        }
-
-        return hg_result(HG_POLICY_REVIEW,
-                         HG_POLICY_REASON_UNINSPECTABLE_BODY,
-                         HG_POLICY_RISK_MEDIUM,
-                         0);
-    }
-
     if (input->strict_mode) {
         return hg_result(HG_POLICY_BLOCK,
                          HG_POLICY_REASON_STRICT_EXTERNAL,
@@ -162,16 +221,38 @@ HGPolicyResult HGPolicyEvaluate(const HGPolicyInput *input) {
                          0);
     }
 
-    if (is_write) {
+    if (input->body_inspection_incomplete) {
+        return hg_result(HG_POLICY_REVIEW,
+                         HG_POLICY_REASON_UNINSPECTABLE_BODY,
+                         HG_POLICY_RISK_MEDIUM,
+                         0);
+    }
+
+    if (method_class == HG_METHOD_WRITE &&
+        input->body_has_personal_identifiers) {
+        return hg_result(HG_POLICY_BLOCK,
+                         HG_POLICY_REASON_PERSONAL_IDENTIFIER_WRITE,
+                         HG_POLICY_RISK_HIGH,
+                         1);
+    }
+
+    if (method_class == HG_METHOD_WRITE) {
         return hg_result(HG_POLICY_WARN,
                          HG_POLICY_REASON_UNVERIFIED_EXTERNAL_WRITE,
                          HG_POLICY_RISK_MEDIUM,
                          0);
     }
 
-    return hg_result(HG_POLICY_ALLOW,
-                     HG_POLICY_REASON_ALLOWED_EXTERNAL_READ,
-                     HG_POLICY_RISK_LOW,
+    if (method_class == HG_METHOD_SAFE_READ) {
+        return hg_result(HG_POLICY_ALLOW,
+                         HG_POLICY_REASON_ALLOWED_EXTERNAL_READ,
+                         HG_POLICY_RISK_LOW,
+                         0);
+    }
+
+    return hg_result(HG_POLICY_REVIEW,
+                     HG_POLICY_REASON_UNSUPPORTED_METHOD,
+                     HG_POLICY_RISK_MEDIUM,
                      0);
 }
 
@@ -203,6 +284,10 @@ const char *HGPolicyReasonName(HGPolicyReason reason) {
         case HG_POLICY_REASON_ALLOWED_FIRST_PARTY: return "allowed-first-party";
         case HG_POLICY_REASON_ALLOWED_EXTERNAL_READ: return "allowed-external-read";
         case HG_POLICY_REASON_HOST_CLASS_INVALID: return "host-class-invalid";
+        case HG_POLICY_REASON_HOST_CLASS_MISMATCH: return "host-class-mismatch";
+        case HG_POLICY_REASON_UNSUPPORTED_METHOD: return "unsupported-method";
+        case HG_POLICY_REASON_FIRST_PARTY_SENSITIVE_REVIEW: return "first-party-sensitive-review";
+        case HG_POLICY_REASON_FIRST_PARTY_WRITE_REVIEW: return "first-party-write-review";
         default: return "unknown";
     }
 }
