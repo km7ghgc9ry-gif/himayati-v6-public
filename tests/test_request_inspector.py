@@ -97,7 +97,8 @@ class RequestInspectorTests(unittest.TestCase):
             if encoded_headers else None
         )
         if query is None:
-            query_bytes, qlen = None, 0
+            query_bytes = None
+            qlen = 0 if query_length is None else query_length
         else:
             query_bytes = query.encode("ascii") if isinstance(query, str) else query
             qlen = len(query_bytes) if query_length is None else query_length
