@@ -349,7 +349,7 @@ class RedirectPolicyTests(unittest.TestCase):
         self.assertEqual(result.event, EVENT_WOULD_ALLOW)
         self.assertEqual(result.origin_changed, 1)
 
-        def test_same_nonstandard_port_preserves_same_origin_flag_while_reviewing(self):
+    def test_same_nonstandard_port_preserves_same_origin_flag_while_reviewing(self):
         _, result = self.evaluate(source_port=8443, destination_port=8443)
         self.assertEqual(result.event, EVENT_NEEDS_REVIEW)
         self.assertEqual(result.reason, REASON_DESTINATION_PORT_NOT_443)
