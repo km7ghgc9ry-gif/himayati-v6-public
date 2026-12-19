@@ -8,27 +8,29 @@ SECURITY = (ROOT / "SECURITY_MODEL_AR.md").read_text(encoding="utf-8")
 
 
 class NetworkObserverSourceTests(unittest.TestCase):
-    def test_network_framework_connection_creation_hook_exists(self):
-        self.assertIn("%hookf(nw_connection_t, nw_connection_create", SOURCE)
-        self.assertIn("HG_RecordNWEndpoint(endpoint)", SOURCE)
+    def test_optional_c_network_hooks_are_disabled_for_launch_compatibility(self):
+        for marker in (
+            "%hookf(",
+            "nw_connection_create",
+            "CFHTTPMessageCreateRequest",
+            "CFReadStreamCreateForHTTPRequest",
+            "CFReadStreamCreateForStreamedHTTPRequest",
+            "Network/Network.h",
+            "CFNetwork/CFNetwork.h",
+        ):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, SOURCE)
 
-    def test_cfnetwork_observer_hooks_exist(self):
-        self.assertIn("%hookf(CFHTTPMessageRef, CFHTTPMessageCreateRequest", SOURCE)
-        self.assertIn("%hookf(CFReadStreamRef, CFReadStreamCreateForHTTPRequest", SOURCE)
-        self.assertIn("%hookf(CFReadStreamRef, CFReadStreamCreateForStreamedHTTPRequest", SOURCE)
+    def test_core_objective_c_http_hooks_remain_enabled(self):
+        self.assertIn("%hook NSURLSessionTask", SOURCE)
+        self.assertIn("- (void)resume", SOURCE)
+        self.assertIn("%hook NSURLConnection", SOURCE)
+        self.assertIn("sendSynchronousRequest:", SOURCE)
+        self.assertIn("sendAsynchronousRequest:", SOURCE)
 
-    def test_observers_are_monitor_only_and_payload_free(self):
-        start = SOURCE.index("static void HG_RecordFrameworkObservation")
-        end = SOURCE.index("@interface HGPanelActions", start)
-        observer = SOURCE[start:end]
-        self.assertNotIn("nw_connection_cancel", observer)
-        self.assertNotIn("CFHTTPMessageCopyBody", observer)
-        self.assertNotIn("HTTPBody", observer)
-        self.assertIn("endpoint-observed-no-payload", observer)
-
-    def test_documentation_discloses_partial_and_overlapping_counts(self):
-        self.assertIn("قد تتداخل عدادات NW وCF", README)
-        self.assertIn("ليست دليلاً على اتصال ناجح", SECURITY)
+    def test_launch_compatibility_scope_is_documented(self):
+        self.assertIn("خطافات C الاختيارية معطلة", README)
+        self.assertIn("لا يرصد إنشاء اتصالات Network.framework", SECURITY)
 
 
 if __name__ == "__main__":
