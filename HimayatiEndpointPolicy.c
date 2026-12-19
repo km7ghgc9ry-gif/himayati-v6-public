@@ -28,6 +28,17 @@ static unsigned char hg_ascii_lower(unsigned char value) {
     return value;
 }
 
+static int hg_ascii_equal_case_insensitive(const char *left, const char *right) {
+    size_t index = 0u;
+    if (left == NULL || right == NULL) return 0;
+    while (left[index] != '\0' && right[index] != '\0') {
+        if (hg_ascii_lower((unsigned char)left[index]) !=
+            hg_ascii_lower((unsigned char)right[index])) return 0;
+        index++;
+    }
+    return left[index] == '\0' && right[index] == '\0';
+}
+
 static int hg_hosts_equal(const char *left, const char *right) {
     size_t left_length = hg_bounded_length(left, 255u);
     size_t right_length = hg_bounded_length(right, 255u);
@@ -174,11 +185,15 @@ HGEndpointResult HGEndpointPolicyEvaluate(const HGEndpointInput *input,
         return hg_result(HG_ENDPOINT_BLOCK, HG_ENDPOINT_REASON_QUARANTINED_HOST, -1);
     }
 
-    if (!hg_has_text(input->host, 255u) ||
+    if (!hg_has_text(input->scheme, 16u) ||
+        !hg_has_text(input->host, 255u) ||
         !hg_has_text(input->method, 32u) ||
         (input->body_inspection_complete != 0 && input->body_inspection_complete != 1) ||
         (input->observed_data_flags & ~known_flags) != 0u) {
         return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_INVALID_INPUT, -1);
+    }
+    if (!hg_ascii_equal_case_insensitive(input->scheme, "https")) {
+        return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_UNSUPPORTED_SCHEME, -1);
     }
     if (!hg_is_safe_exact_path(input->path)) {
         return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_INVALID_PATH, -1);
@@ -273,6 +288,7 @@ const char *HGEndpointReasonName(HGEndpointReason reason) {
         case HG_ENDPOINT_REASON_WRITE_NOT_AUTHORIZED: return "write-not-authorized";
         case HG_ENDPOINT_REASON_DATA_NOT_AUTHORIZED: return "data-not-authorized";
         case HG_ENDPOINT_REASON_ALLOWED_EXACT_ROUTE: return "allowed-exact-route";
+        case HG_ENDPOINT_REASON_UNSUPPORTED_SCHEME: return "unsupported-scheme";
         default: return "unknown";
     }
 }
