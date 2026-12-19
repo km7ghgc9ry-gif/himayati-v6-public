@@ -141,8 +141,6 @@ jobs:
           test -x "$HOME/theos/bin/nic.pl"
           test -x "$clang"
           test -f "$sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h"
-          test -f "$sdk/System/Library/Frameworks/Network.framework/Headers/Network.h"
-          test -f "$sdk/System/Library/Frameworks/CFNetwork.framework/Headers/CFNetwork.h"
           "$clang" --version
           git -C "$THEOS" rev-parse HEAD
 
