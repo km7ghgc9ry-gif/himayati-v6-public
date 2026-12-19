@@ -33,7 +33,8 @@ typedef enum {
     HG_ENDPOINT_REASON_AMBIGUOUS_ROUTE,
     HG_ENDPOINT_REASON_WRITE_NOT_AUTHORIZED,
     HG_ENDPOINT_REASON_DATA_NOT_AUTHORIZED,
-    HG_ENDPOINT_REASON_ALLOWED_EXACT_ROUTE
+    HG_ENDPOINT_REASON_ALLOWED_EXACT_ROUTE,
+    HG_ENDPOINT_REASON_UNSUPPORTED_SCHEME
 } HGEndpointReason;
 
 typedef enum {
@@ -55,6 +56,7 @@ typedef struct {
 } HGEndpointRule;
 
 typedef struct {
+    const char *scheme;
     const char *host;
     const char *method;
     const char *path;
