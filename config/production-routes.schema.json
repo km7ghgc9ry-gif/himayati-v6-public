@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Himayati reviewed exact-route table",
-  "description": "Schema only. The CI gate currently requires routes to remain empty.",
+  "description": "Schema only. CI requires routes to remain empty until a separately reviewed activation change.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "routes"],
@@ -30,7 +30,7 @@
           "evidence": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["kind", "url", "title", "retrieved_at", "supports", "review", "artifact_sha256"],
+            "required": ["kind", "url", "title", "retrieved_at", "supports", "review", "artifact_sha256", "artifact_path"],
             "properties": {
               "kind": { "enum": ["official_documentation", "verified_capture"] },
               "url": { "type": "string", "format": "uri", "pattern": "^https://" },
@@ -68,8 +68,29 @@
                   "rationale": { "type": "string", "minLength": 1, "maxLength": 300 }
                 }
               },
-              "artifact_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
-            }
+              "artifact_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+              "artifact_path": { "type": ["string", "null"] }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "kind": { "const": "verified_capture" } } },
+                "then": {
+                  "properties": {
+                    "artifact_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "artifact_path": { "type": "string", "pattern": "^evidence/route-captures/EVD-[A-Z0-9][A-Z0-9_-]{2,31}[.]json$" }
+                  }
+                }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "official_documentation" } } },
+                "then": {
+                  "properties": {
+                    "artifact_sha256": { "type": "null" },
+                    "artifact_path": { "type": "null" }
+                  }
+                }
+              }
+            ]
           }
         }
       }

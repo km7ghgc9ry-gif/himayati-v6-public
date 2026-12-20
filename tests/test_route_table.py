@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 import sys
 import tempfile
@@ -8,6 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import validate_route_table as validator  # noqa: E402
 from validate_route_table import validate  # noqa: E402
 
 
@@ -35,12 +37,61 @@ class RouteTableTests(unittest.TestCase):
                     "scope": ["endpoint", "purpose", "data_permissions"],
                     "rationale": "Synthetic structure; not real route evidence."
                 },
-                "artifact_sha256": None
+                "artifact_sha256": None,
+                "artifact_path": None
             }
         }
 
     def doc(self, routes=None):
         return {"schema_version": 1, "routes": [] if routes is None else routes}
+
+    def capture(self, route=None):
+        route = route or self.route()
+        return {
+            "schema_version": 1,
+            "evidence_ref": route["evidence_ref"],
+            "captured_at": "2026-12-20T12:30:00Z",
+            "capture_method": "redacted_metadata_export",
+            "request": {
+                "scheme": "https",
+                "host": route["host"],
+                "method": route["method"],
+                "path": route["path"],
+                "query_present": False
+            },
+            "observed": {
+                "header_names": ["accept", "content-type"],
+                "body_kind": "none"
+            },
+            "redaction": {
+                "header_values_removed": True,
+                "cookie_values_removed": True,
+                "authorization_values_removed": True,
+                "query_values_removed": True,
+                "body_bytes_removed": True,
+                "personal_data_removed": True
+            }
+        }
+
+    def validate_with_capture(self, route=None, mutate_artifact=None, mutate_route=None):
+        route = route or self.route()
+        if mutate_route:
+            mutate_route(route)
+        artifact = self.capture(route)
+        if mutate_artifact:
+            mutate_artifact(artifact)
+        raw = json.dumps(artifact, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_dir = Path(directory)
+            (evidence_dir / f"{route['evidence_ref']}.json").write_bytes(raw)
+            route["evidence"].update({
+                "kind": "verified_capture",
+                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-captures/{route['evidence_ref']}.json",
+                "artifact_sha256": hashlib.sha256(raw).hexdigest(),
+                "artifact_path": f"evidence/route-captures/{route['evidence_ref']}.json"
+            })
+            with patch.object(validator, "EVIDENCE_DIR", evidence_dir), patch.object(validator, "ROOT", evidence_dir):
+                return validate(self.doc([route]), allow_reviewed_routes=True)
 
     def test_checked_in_production_table_is_empty_and_valid(self):
         table = json.loads((ROOT / "config/production-routes.json").read_text())
@@ -99,6 +150,16 @@ class RouteTableTests(unittest.TestCase):
                 route["path"] = path
                 self.assertTrue(validate(self.doc([route]), True))
 
+    def test_dynamic_looking_path_segments_are_rejected(self):
+        for path in ("/users/12345678/profile",
+                     "/assets/550e8400-e29b-41d4-a716-446655440000",
+                     "/webhook/AbCdEf0123456789012345678901"):
+            with self.subTest(path=path):
+                route = self.route()
+                route["path"] = path
+                errors = validate(self.doc([route]), True)
+                self.assertTrue(any("dynamic-looking" in e for e in errors))
+
     def test_read_route_cannot_allow_write(self):
         route = self.route()
         route["allow_write"] = True
@@ -132,19 +193,82 @@ class RouteTableTests(unittest.TestCase):
         self.assertTrue(any("must be approved" in e for e in errors))
         self.assertTrue(any("data_permissions" in e for e in errors))
 
-    def test_verified_capture_requires_sha256(self):
+    def test_verified_capture_requires_artifact_not_hash_alone(self):
         route = self.route()
         route["evidence"]["kind"] = "verified_capture"
-        route["evidence"]["artifact_sha256"] = "A" * 64
-        self.assertTrue(any("lowercase SHA-256" in e for e in validate(self.doc([route]), True)))
         route["evidence"]["artifact_sha256"] = "a" * 64
-        self.assertEqual(validate(self.doc([route]), True), [])
+        route["evidence"]["artifact_path"] = "evidence/route-captures/EVD-TEST-001.json"
+        errors = validate(self.doc([route]), True)
+        self.assertTrue(any("artifact is missing" in e for e in errors))
+
+    def test_valid_redacted_capture_is_hash_checked_and_route_bound(self):
+        self.assertEqual(self.validate_with_capture(), [])
+
+    def test_tampered_capture_is_rejected(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item.update(
+            {"request": dict(item["request"], path="/different/path")}
+        ))
+        self.assertTrue(any("does not match the referenced artifact" in e
+                            or "does not match exact route path" in e for e in errors))
+
+    def test_capture_must_match_route_host_method_and_path(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["request"].update(
+            {"host": "api.roblox.com"}
+        ))
+        self.assertTrue(any("does not match exact route host" in e for e in errors))
+
+    def test_capture_must_assert_all_sensitive_values_removed(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["redaction"].update(
+            {"cookie_values_removed": False}
+        ))
+        self.assertTrue(any("every value-removal assertion must be true" in e for e in errors))
+
+    def test_capture_cannot_contain_raw_header_values_or_body_fields(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item.update(
+            {"headers": {"Authorization": "secret"}}
+        ))
+        self.assertTrue(any("missing or unknown root fields" in e for e in errors))
+
+    def test_capture_header_metadata_contains_names_only(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["observed"].update(
+            {"header_names": ["Authorization: Bearer secret"]}
+        ))
+        self.assertTrue(any("unique lowercase header names only" in e for e in errors))
+
+    def test_capture_query_flag_must_be_boolean(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["request"].update(
+            {"query_present": "yes"}
+        ))
+        self.assertTrue(any("query_present: boolean required" in e for e in errors))
+
+    def test_capture_timestamp_must_be_utc_and_canonical(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item.update(
+            {"captured_at": "2026-12-20T12:30:00+03:00"}
+        ))
+        self.assertTrue(any("expected UTC timestamp" in e for e in errors))
+
+    def test_capture_artifact_reference_must_be_content_addressed(self):
+        route = self.route()
+        route["evidence"].update({
+            "kind": "verified_capture",
+            "artifact_sha256": "a" * 64,
+            "artifact_path": "../outside.json"
+        })
+        errors = validate(self.doc([route]), True)
+        self.assertTrue(any("expected content-addressed capture" in e for e in errors))
+
+    def test_documentation_evidence_cannot_claim_local_capture_artifact(self):
+        route = self.route()
+        route["evidence"]["artifact_sha256"] = "a" * 64
+        route["evidence"]["artifact_path"] = "evidence/route-captures/EVD-TEST-001.json"
+        self.assertTrue(any("must not claim a capture artifact" in e
+                            for e in validate(self.doc([route]), True)))
 
     def test_host_allowlist_source_failure_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             broken = Path(directory) / "HimayatiHostPolicy.c"
             broken.write_text("/* no host table */")
-            with patch("validate_route_table.HOST_SOURCE", broken):
+            with patch.object(validator, "HOST_SOURCE", broken):
                 errors = validate(self.doc())
         self.assertTrue(any("cannot locate roblox_documented_hosts" in e for e in errors))
 

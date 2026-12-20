@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Himayati redacted route capture",
+  "description": "Metadata only. Never store HTTP header values, query values, cookies, authorization values, body bytes, or user identifiers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "evidence_ref", "captured_at", "capture_method", "request", "observed", "redaction"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "evidence_ref": { "type": "string", "pattern": "^EVD-[A-Z0-9][A-Z0-9_-]{2,31}$" },
+    "captured_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "capture_method": { "const": "redacted_metadata_export" },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheme", "host", "method", "path", "query_present"],
+      "properties": {
+        "scheme": { "const": "https" },
+        "host": { "type": "string", "maxLength": 253 },
+        "method": { "enum": ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"] },
+        "path": { "type": "string", "maxLength": 2048 },
+        "query_present": { "type": "boolean" }
+      }
+    },
+    "observed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["header_names", "body_kind"],
+      "properties": {
+        "header_names": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[!#$&'*+.^_|~0-9a-z-]+$" }
+        },
+        "body_kind": { "enum": ["none", "json", "form", "multipart", "compressed", "stream", "unknown"] }
+      }
+    },
+    "redaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["header_values_removed", "cookie_values_removed", "authorization_values_removed", "query_values_removed", "body_bytes_removed", "personal_data_removed"],
+      "properties": {
+        "header_values_removed": { "const": true },
+        "cookie_values_removed": { "const": true },
+        "authorization_values_removed": { "const": true },
+        "query_values_removed": { "const": true },
+        "body_bytes_removed": { "const": true },
+        "personal_data_removed": { "const": true }
+      }
+    }
+  }
+}

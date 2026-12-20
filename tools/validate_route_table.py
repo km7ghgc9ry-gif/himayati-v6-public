@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
-"""Fail-closed structural validator for Himayati's reviewed exact-route table.
-
-It does not authenticate evidence or load routes into a runtime. CI deliberately
-requires the checked-in production table to remain empty.
-"""
+"""Fail-closed validator for exact-route rules and redacted evidence artifacts."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TABLE = ROOT / "config" / "production-routes.json"
 HOST_SOURCE = ROOT / "HimayatiHostPolicy.c"
+EVIDENCE_DIR = ROOT / "evidence" / "route-captures"
 MAX_ROUTES = 32
+MAX_CAPTURE_BYTES = 32 * 1024
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 DATA_CLASSES = {"credentials", "personal_identifiers", "sensitive_headers", "sensitive_query"}
@@ -27,6 +26,18 @@ ID_RE = re.compile(r"^[A-Z][A-Z0-9_-]{2,31}$")
 EVIDENCE_RE = re.compile(r"^EVD-[A-Z0-9][A-Z0-9_-]{2,31}$")
 DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+HEADER_NAME_RE = re.compile(r"^[!#$&'*+.^_|~0-9a-z-]+$")
+DYNAMIC_SEGMENT_RE = re.compile(
+    r"^(?:[0-9]{6,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|(?=.{24,}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9_-]+)$"
+)
+CAPTURE_ROOT_KEYS = {"schema_version", "evidence_ref", "captured_at", "capture_method", "request", "observed", "redaction"}
+CAPTURE_REQUEST_KEYS = {"scheme", "host", "method", "path", "query_present"}
+CAPTURE_OBSERVED_KEYS = {"header_names", "body_kind"}
+REDACTION_KEYS = {
+    "header_values_removed", "cookie_values_removed", "authorization_values_removed",
+    "query_values_removed", "body_bytes_removed", "personal_data_removed",
+}
+BODY_KINDS = {"none", "json", "form", "multipart", "compressed", "stream", "unknown"}
 
 
 def _text(value, where, maximum, errors):
@@ -43,10 +54,20 @@ def _date(value, where, errors):
     if not _text(value, where, 10, errors):
         return
     try:
-        if date.fromisoformat(value).isoformat() != value:
+        if datetime.strptime(value, "%Y-%m-%d").strftime("%Y-%m-%d") != value:
             raise ValueError
     except ValueError:
         errors.append(f"{where}: expected YYYY-MM-DD")
+
+
+def _timestamp(value, where, errors):
+    if not _text(value, where, 20, errors):
+        return
+    try:
+        if datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%dT%H:%M:%SZ") != value:
+            raise ValueError
+    except ValueError:
+        errors.append(f"{where}: expected UTC timestamp YYYY-MM-DDTHH:MM:SSZ")
 
 
 def _supported_hosts():
@@ -54,9 +75,7 @@ def _supported_hosts():
         source = HOST_SOURCE.read_text(encoding="utf-8")
     except OSError as exc:
         raise ValueError(f"cannot read {HOST_SOURCE.name}: {exc}") from exc
-    match = re.search(
-        r"roblox_documented_hosts\[\]\s*=\s*\{(.*?)\};", source, re.DOTALL
-    )
+    match = re.search(r"roblox_documented_hosts\[\]\s*=\s*\{(.*?)\};", source, re.DOTALL)
     if not match:
         raise ValueError("cannot locate roblox_documented_hosts in HimayatiHostPolicy.c")
     hosts = set(re.findall(r'"([a-z0-9.-]+)"', match.group(1)))
@@ -65,8 +84,110 @@ def _supported_hosts():
     return hosts
 
 
-def _evidence(value, where, errors):
-    keys = {"kind", "url", "title", "retrieved_at", "supports", "review", "artifact_sha256"}
+def _valid_exact_path(path, where, errors):
+    if not _text(path, where, 2048, errors):
+        return False
+    bad = (
+        not path.startswith("/")
+        or any(ord(c) < 0x21 or ord(c) > 0x7e for c in path)
+        or any(c in path for c in ("%", "?", "#", "\\"))
+        or "//" in path
+        or any(segment in {".", ".."} for segment in path.split("/")[1:])
+    )
+    if bad:
+        errors.append(f"{where}: unsafe or ambiguous exact path")
+        return False
+    if any(DYNAMIC_SEGMENT_RE.fullmatch(segment) for segment in path.split("/")[1:] if segment):
+        errors.append(f"{where}: dynamic-looking path segment is unsupported by exact-path policy")
+        return False
+    return True
+
+
+def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
+    relative = evidence.get("artifact_path")
+    expected = f"evidence/route-captures/{evidence_ref}.json"
+    if not isinstance(relative, str) or relative != expected:
+        errors.append(f"{where}.artifact_path: expected content-addressed capture at {expected}")
+        return
+
+    artifact_file = EVIDENCE_DIR / f"{evidence_ref}.json"
+    try:
+        if artifact_file.is_symlink():
+            errors.append(f"{where}.artifact_path: symlinks are not accepted")
+            return
+        resolved = artifact_file.resolve(strict=True)
+        resolved.relative_to(ROOT.resolve())
+        raw = resolved.read_bytes()
+    except (OSError, ValueError):
+        errors.append(f"{where}.artifact_path: referenced artifact is missing or outside repository")
+        return
+    if len(raw) > MAX_CAPTURE_BYTES:
+        errors.append(f"{where}.artifact_path: artifact exceeds {MAX_CAPTURE_BYTES} bytes")
+        return
+
+    digest = hashlib.sha256(raw).hexdigest()
+    if evidence.get("artifact_sha256") != digest:
+        errors.append(f"{where}.artifact_sha256: does not match the referenced artifact")
+        return
+    try:
+        artifact = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        errors.append(f"{where}.artifact_path: artifact must be valid UTF-8 JSON")
+        return
+
+    if not isinstance(artifact, dict) or set(artifact) != CAPTURE_ROOT_KEYS:
+        errors.append(f"{where}.artifact: missing or unknown root fields")
+        return
+    if type(artifact["schema_version"]) is not int or artifact["schema_version"] != 1:
+        errors.append(f"{where}.artifact.schema_version: only integer version 1 is supported")
+    if artifact["evidence_ref"] != evidence_ref:
+        errors.append(f"{where}.artifact.evidence_ref: does not match route evidence_ref")
+    _timestamp(artifact["captured_at"], f"{where}.artifact.captured_at", errors)
+    if artifact["capture_method"] != "redacted_metadata_export":
+        errors.append(f"{where}.artifact.capture_method: unsupported capture method")
+
+    request = artifact["request"]
+    if not isinstance(request, dict) or set(request) != CAPTURE_REQUEST_KEYS:
+        errors.append(f"{where}.artifact.request: missing or unknown fields")
+    else:
+        if request["scheme"] != "https":
+            errors.append(f"{where}.artifact.request.scheme: HTTPS required")
+        if request["host"] != route.get("host"):
+            errors.append(f"{where}.artifact.request.host: does not match exact route host")
+        if request["method"] != route.get("method"):
+            errors.append(f"{where}.artifact.request.method: does not match exact route method")
+        if request["path"] != route.get("path"):
+            errors.append(f"{where}.artifact.request.path: does not match exact route path")
+        if type(request["query_present"]) is not bool:
+            errors.append(f"{where}.artifact.request.query_present: boolean required")
+        _valid_exact_path(request["path"], f"{where}.artifact.request.path", errors)
+
+    observed = artifact["observed"]
+    if not isinstance(observed, dict) or set(observed) != CAPTURE_OBSERVED_KEYS:
+        errors.append(f"{where}.artifact.observed: missing or unknown fields; header values/body are forbidden")
+    else:
+        names = observed["header_names"]
+        invalid_names = (
+            not isinstance(names, list) or len(names) > 64
+            or any(not isinstance(name, str) or name != name.lower()
+                   or not HEADER_NAME_RE.fullmatch(name) for name in names)
+        )
+        if invalid_names or len(names) != len(set(names)):
+            errors.append(f"{where}.artifact.observed.header_names: unique lowercase header names only")
+        body_kind = observed["body_kind"]
+        if not isinstance(body_kind, str) or body_kind not in BODY_KINDS:
+            errors.append(f"{where}.artifact.observed.body_kind: unsupported body classification")
+
+    redaction = artifact["redaction"]
+    if not isinstance(redaction, dict) or set(redaction) != REDACTION_KEYS:
+        errors.append(f"{where}.artifact.redaction: missing or unknown redaction fields")
+    elif any(redaction[key] is not True for key in REDACTION_KEYS):
+        errors.append(f"{where}.artifact.redaction: every value-removal assertion must be true")
+
+
+def _evidence(value, where, route, errors):
+    keys = {"kind", "url", "title", "retrieved_at", "supports", "review",
+            "artifact_sha256", "artifact_path"}
     if not isinstance(value, dict):
         errors.append(f"{where}: expected an object")
         return
@@ -112,11 +233,14 @@ def _evidence(value, where, errors):
             errors.append(f"{where}.review.scope: must cover endpoint, purpose, data_permissions")
 
     digest = value["artifact_sha256"]
+    artifact_path = value["artifact_path"]
     if kind == "verified_capture":
         if not isinstance(digest, str) or not SHA256_RE.fullmatch(digest):
             errors.append(f"{where}.artifact_sha256: verified capture requires lowercase SHA-256")
-    elif kind == "official_documentation" and digest is not None:
-        errors.append(f"{where}.artifact_sha256: must be null for official documentation")
+        _verify_capture_artifact(value, route.get("evidence_ref"), route, where, errors)
+    elif kind == "official_documentation":
+        if digest is not None or artifact_path is not None:
+            errors.append(f"{where}: documentation evidence must not claim a capture artifact")
 
 
 def validate(document, allow_reviewed_routes=False):
@@ -154,7 +278,8 @@ def validate(document, allow_reviewed_routes=False):
             errors.append(f"{where}.id: invalid stable uppercase identifier")
         elif rid in seen_ids:
             errors.append(f"{where}.id: duplicate identifier")
-        seen_ids.add(rid) if isinstance(rid, str) else None
+        if isinstance(rid, str):
+            seen_ids.add(rid)
 
         host = route["host"]
         if _text(host, f"{where}.host", 253, errors):
@@ -169,11 +294,7 @@ def validate(document, allow_reviewed_routes=False):
             errors.append(f"{where}.method: unsupported; use exact uppercase HTTP method")
 
         path = route["path"]
-        if _text(path, f"{where}.path", 2048, errors):
-            if (not path.startswith("/") or any(ord(c) < 0x21 or ord(c) > 0x7e for c in path)
-                    or any(c in path for c in ("%","?","#","\\"))
-                    or "//" in path or any(s in {".",".."} for s in path.split("/")[1:])):
-                errors.append(f"{where}.path: unsafe or ambiguous exact path")
+        _valid_exact_path(path, f"{where}.path", errors)
 
         _text(route["purpose"], f"{where}.purpose", 128, errors)
         ref = route["evidence_ref"]
@@ -181,7 +302,7 @@ def validate(document, allow_reviewed_routes=False):
             errors.append(f"{where}.evidence_ref: expected EVD- identifier")
 
         allowed = route["allowed_data"]
-        if (not isinstance(allowed, list) or any(not isinstance(x, str) for x in allowed)):
+        if not isinstance(allowed, list) or any(not isinstance(x, str) for x in allowed):
             errors.append(f"{where}.allowed_data: expected data-class array")
         elif len(allowed) != len(set(allowed)) or not set(allowed).issubset(DATA_CLASSES):
             errors.append(f"{where}.allowed_data: duplicate or unknown data class")
@@ -198,7 +319,7 @@ def validate(document, allow_reviewed_routes=False):
                 errors.append(f"{where}: duplicate exact host + method + path")
             seen_keys.add(key)
 
-        _evidence(route["evidence"], f"{where}.evidence", errors)
+        _evidence(route["evidence"], f"{where}.evidence", route, errors)
 
     return errors
 
@@ -224,7 +345,7 @@ def main(argv=None):
             print(f"FAIL: {error}", file=sys.stderr)
         return 1
     print(f"PASS: {args.table} ({len(document['routes'])} routes)")
-    print("NOTE: structure only; evidence authenticity and runtime coverage are not proven.")
+    print("NOTE: structure and artifact integrity only; source authenticity and runtime coverage are not proven.")
     return 0
 
 

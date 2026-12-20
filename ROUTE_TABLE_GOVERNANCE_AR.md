@@ -1,40 +1,63 @@
 # حوكمة جدول المسارات الدقيقة — Himayati
 
 **التاريخ:** 2026-12-20  
-**الفرع:** `hardening`  
-**الحالة:** مخطط ومتحقق بنيوي فقط؛ جدول الإنتاج فارغ ومقفول في CI.
+**الفرع:** hardening  
+**الحالة:** مخطط ومتحقق بنيوي وأثر منقّح؛ جدول الإنتاج فارغ ومقفول في CI.
 
 ## القرار الحالي
 
-`config/production-routes.json` يحتوي `routes: []` عمداً. لا توجد حالياً أي قاعدة Route إنتاجية معتمدة. لم نُنشئ مسارات Roblox من التخمين أو من أسماء مضيفات عامة، ولم نحوّل أمثلة الاختبارات الاصطناعية إلى سماح إنتاجي.
+config/production-routes.json يحتوي routes: [] عمداً. لا توجد حالياً أي قاعدة Route إنتاجية معتمدة. لم نُنشئ مسارات Roblox من التخمين أو من أسماء مضيفات عامة، ولم نحوّل أمثلة الاختبارات الاصطناعية إلى سماح إنتاجي.
 
 ## الملفات
 
-- `config/production-routes.json`: جدول الإنتاج الفارغ.
-- `config/production-routes.schema.json`: JSON Schema بصيغة Draft 2020-12.
-- `tools/validate_route_table.py`: متحقق Python يعتمد المكتبة القياسية فقط.
-- `tests/test_route_table.py`: اختبارات بنية سالبة وإيجابية.
+- config/production-routes.json: جدول الإنتاج الفارغ.
+- config/production-routes.schema.json: JSON Schema لعقد Route.
+- tools/validate_route_table.py: متحقق Python يعتمد المكتبة القياسية فقط.
+- tests/test_route_table.py: اختبارات بنية وأدلة.
+- evidence/route-capture.schema.json: عقد أثر الالتقاط المنقّح.
+- evidence/route-captures/README_AR.md: تعليمات حماية الخصوصية وحفظ الأثر.
 
 ## عقد Route المستقبلية
 
-كل Route يجب أن يحمل معرّفاً ثابتاً، ومضيف DNS حرفياً من قائمة `roblox_documented_hosts` في `HimayatiHostPolicy.c`، وطريقة HTTP كبيرة الأحرف، ومساراً مطلقاً دقيقاً، وغرضاً محدداً، ومرجع دليل، وفئات البيانات المصرح بها، وقرار الكتابة.
+كل Route يجب أن يحمل معرّفاً ثابتاً، ومضيف DNS حرفياً من قائمة roblox_documented_hosts في HimayatiHostPolicy.c، وطريقة HTTP كبيرة الأحرف، ومساراً مطلقاً دقيقاً، وغرضاً محدداً، ومرجع دليل، وفئات البيانات المصرح بها، وقرار الكتابة.
 
-يجب أن يكون الدليل إما توثيقاً رسمياً أو التقاطاً متحققاً منه عبر HTTPS، مع عنوان وتاريخ استرجاع وتصريح بأنه يدعم المضيف والطريقة والمسار والغرض. كما يلزم سجل مراجعة بشرية بحالة `approved` يغطي endpoint والغرض وصلاحيات البيانات. التقاط HTTP المستخدم كدليل يجب تنقيحه من Cookie وToken والبيانات الشخصية، مع SHA-256 للنسخة المنقحة.
+يجب أن يكون الدليل توثيقاً رسمياً أو التقاطاً منقّحاً. يلزم سجل مراجعة بشرية بحالة approved يغطي endpoint والغرض وصلاحيات البيانات.
 
-لا تُقبل wildcard أو suffix matching أو مضيفات التحدي الخارجية. ولا يُطبّع المسار: تُرفض percent-escapes وquery/fragment وbackslash وdouble slash ومقاطع `.` و`..` والمسافات والمحارف غير ASCII. السقف 32 Route لمطابقة `HG_ENDPOINT_MAX_RULES`.
+## أثر الالتقاط المنقّح
+
+لم يعد SHA-256 وحده مقبولاً كادعاء. عند نوع verified_capture يجب أن يوجد الملف نفسه في evidence/route-captures/EVD-<ID>.json، ويحسب المتحقق بصمته من البايتات ويتأكد من مطابقة host/method/path مع Route.
+
+الأثر لا يحتفظ إلا بـ:
+- scheme + host + method + static path.
+- علامة Boolean لوجود Query، من دون مفاتيح أو قيم Query.
+- أسماء Headers فقط، دون قيم.
+- تصنيف عام لنوع Body، دون أي Body bytes.
+- تأكيدات إزالة قيم Headers وCookie وAuthorization وQuery وBody والبيانات الشخصية.
+
+تُرفض الحقول الإضافية، والملفات الأكبر من 32 KiB، والملفات المفقودة، والبصمة غير المطابقة، والمسار الذي يختلف عن Route، والملف خارج المستودع أو الرابط الرمزي.
+
+## قيود مهمة
+
+- لا تحفظ PCAP أو HAR خاماً أو HTTP logs كاملة.
+- لا تحفظ Cookies أو Tokens أو Authorization values أو Query values أو Body bytes أو user/device/session identifiers.
+- لا تثبّت Root Certificate ولا تستخدم TLS MITM لاعتراض جلسة Roblox.
+- المسارات ذات المقاطع التي تبدو كمعرّفات رقمية طويلة أو UUID أو Tokens مرفوضة؛ محرك Endpoint الحالي يطابق المسار حرفياً ولا يدعم Path parameters أو wildcard.
+- لا تُقبل wildcard أو suffix matching أو مضيفات التحدي الخارجية.
+- لا يُطبّع المسار: تُرفض percent-escapes وquery/fragment وbackslash وdouble slash ومقاطع . و.. والمسافات والمحارف غير ASCII.
+- السقف 32 Route لمطابقة HG_ENDPOINT_MAX_RULES.
 
 ## بوابة التفعيل
 
-GitHub Actions يشغّل المتحقق دون خيار تفعيل Routes. لذلك تفشل CI تلقائياً إذا أصبح جدول الإنتاج غير فارغ. الخيار `--allow-reviewed-routes` يفحص البنية بعد مراجعة مستقلة، لكنه غير موجود في workflow. رفع قفل CI يحتاج تغييراً منفصلاً ومراجعة واعية، وليس مجرد إضافة JSON.
+GitHub Actions يشغّل المتحقق دون خيار تفعيل Routes. لذلك تفشل CI تلقائياً إذا أصبح جدول الإنتاج غير فارغ. الخيار --allow-reviewed-routes يفحص بنية وأدلة Route بعد مراجعة مستقلة، لكنه غير موجود في workflow. رفع قفل CI يحتاج تغييراً منفصلاً ومراجعة واعية.
 
-المتحقق يقرأ قائمة المضيفات من مصدر C نفسه حتى لا تنحرف قائمة Python عن المحرك.
+المتحقق يقرأ قائمة المضيفات من مصدر C نفسه حتى لا تنحرف قائمة Python عن قواعد المحرك.
 
 ## ما الذي لا يثبته المتحقق؟
 
-النجاح يثبت صحة البنية والقيود المعروفة فقط. لا يصادق على أن رابط الدليل رسمي، أو أن الالتقاط أصلي، أو هوية المراجع، ولا يثبت أن Roblox يستخدم المسار حالياً، أو أن مشاركة فئة بيانات لازمة وآمنة. يلزم فحص بشري للمصدر والغرض والصلاحيات.
+النجاح يثبت شكل الأثر وتطابقه مع Route وبصمة الملف فقط. لا يصادق على أصالة أداة الالتقاط أو صحة وقت الجهاز أو أن رابط المصدر رسمي أو هوية المراجع. ولا يثبت أن Roblox يستخدم المسار حالياً أو أن مشاركة فئة بيانات لازمة وآمنة. يلزم فحص بشري للمصدر والغرض والصلاحيات.
 
 هذا الجدول غير مربوط بمحرك C أو Objective-C ولا يتم تحميله داخل التطبيق. لا توجد production routes، ولا يثبت ذلك تغطية حركة الشبكة أو حماية Runtime.
 
 ## حدود التغيير
 
-لم يتم تعديل `HimayatiEndpointPolicy.c/.h` أو `HimayatiHostPolicy.c/.h` أو `HimayatiDecisionEngine` أو `Tweak.xm` أو `Makefile`. لم تُنشأ Dylib ولم يتغير خط أساس V6.1. PR #10 يبقى Draft وغير مدمج.
+لم يتم تعديل HimayatiEndpointPolicy.c/.h أو HimayatiHostPolicy.c/.h أو HimayatiDecisionEngine أو Tweak.xm أو Makefile. لم تُنشأ Dylib ولم يتغير خط أساس V6.1. PR #10 يبقى Draft وغير مدمج.
