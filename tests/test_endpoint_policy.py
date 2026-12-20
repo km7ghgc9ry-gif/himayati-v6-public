@@ -57,6 +57,7 @@ class EndpointInput(ctypes.Structure):
         ("method", ctypes.c_char_p),
         ("path", ctypes.c_char_p),
         ("observed_data_flags", ctypes.c_uint),
+        ("uncertain_data_flags", ctypes.c_uint),
         ("body_inspection_complete", ctypes.c_int),
         ("panic_mode", ctypes.c_int),
         ("quarantined_host", ctypes.c_int),
@@ -128,6 +129,7 @@ class EndpointPolicyTests(unittest.TestCase):
             "method": "GET",
             "path": "/__himayati_test__/read",
             "observed_data_flags": 0,
+            "uncertain_data_flags": 0,
             "body_inspection_complete": 1,
             "panic_mode": 0,
             "quarantined_host": 0,
@@ -221,6 +223,30 @@ class EndpointPolicyTests(unittest.TestCase):
     def test_uninspectable_body_requires_review_even_when_route_matches(self):
         result = self.evaluate(body_inspection_complete=0)
         self.assertEqual((result.decision, result.reason), (REVIEW, REASON_UNINSPECTABLE_BODY))
+
+    def test_confirmed_unauthorized_data_takes_precedence_over_body_incomplete(self):
+        result = self.evaluate(
+            observed_data_flags=DATA_CREDENTIALS,
+            body_inspection_complete=0
+        )
+        self.assertEqual((result.decision, result.reason, result.matched_rule_index),
+                         (REVIEW, REASON_DATA_NOT_AUTHORIZED, 0))
+
+    def test_confirmed_authorized_data_with_uncertainty_stays_review(self):
+        rule = self.make_rule(allowed_data_flags=DATA_CREDENTIALS)
+        result = self.evaluate(
+            rules=[rule],
+            observed_data_flags=DATA_CREDENTIALS,
+            uncertain_data_flags=DATA_PERSONAL,
+            body_inspection_complete=0
+        )
+        self.assertEqual((result.decision, result.reason, result.matched_rule_index),
+                         (REVIEW, REASON_UNINSPECTABLE_BODY, 0))
+
+    def test_unknown_uncertain_data_flags_require_review(self):
+        result = self.evaluate(uncertain_data_flags=1 << 15)
+        self.assertEqual((result.decision, result.reason),
+                         (REVIEW, REASON_INVALID_INPUT))
 
     def test_credentials_are_not_allowed_unless_the_exact_rule_grants_them(self):
         result = self.evaluate(observed_data_flags=DATA_CREDENTIALS)
@@ -350,7 +376,7 @@ class EndpointPolicyTests(unittest.TestCase):
         self.assertEqual((result.decision, result.reason), (REVIEW, REASON_INVALID_RULESET))
 
     def test_null_rules_with_nonzero_count_requires_review(self):
-        request = EndpointInput(b"https", b"www.roblox.com", b"GET", b"/__himayati_test__/read", 0, 1, 0, 0)
+        request = EndpointInput(b"https", b"www.roblox.com", b"GET", b"/__himayati_test__/read", 0, 0, 1, 0, 0)
         result = self.library.HGEndpointPolicyEvaluate(ctypes.byref(request), None, 1)
         self.assertEqual((result.decision, result.reason), (REVIEW, REASON_INVALID_RULESET))
 
