@@ -1,6 +1,14 @@
 name: Test Himayati policy engine
 
 on:
+  push:
+    branches:
+      - dev/phase8-request-adapter
+    paths:
+      - '.github/workflows/policy-tests.yml'
+      - 'Himayati*.c'
+      - 'Himayati*.h'
+      - 'tests/**'
   workflow_dispatch:
     inputs:
       confirm_tests:
@@ -18,7 +26,7 @@ concurrency:
 
 jobs:
   policy-tests:
-    if: ${{ inputs.confirm_tests }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
