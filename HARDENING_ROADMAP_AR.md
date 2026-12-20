@@ -23,7 +23,7 @@
 | المرحلة | الحالة | ما هو موجود فعلاً | ما ينقص قبل اعتبارها مكتملة |
 |---|---|---|---|
 | 0. خط الأساس والجدوى | مكتملة جزئياً | V6.1 محفوظة بفرع وبصمات؛ اختبار 10 دقائق موثق؛ دراسة URL Filter؛ Ruleset حماية main نشط ومتحقق | إثبات entitlement في provisioning profile واختبار توقيع/تثبيت عينة Apple على iPhone وتقييم تغطية Roblox |
-| 1. محرك السياسات | منسّق قرار موحد كنموذج مستقل | `HimayatiDecisionEngine` يستدعي `HimayatiPolicy` ثم `RequestAdapter → EndpointPolicy`; يفصل decision عن action ويحدد SHADOW/BALANCED/STRICT؛ 77 C checks ناجحة | ربط مصدرية flags، ربط كشف Webhook، production route table مراجعة، واختبار التوافق قبل Runtime؛ لا تكامل حي بعد |
+| 1. محرك السياسات | منسّق قرار موحد كنموذج مستقل | `HimayatiDecisionEngine` يستدعي `HimayatiPolicy` ثم `RequestAdapter → EndpointPolicy`; يفصل decision عن action ويحدد SHADOW/BALANCED/STRICT؛ 79 C checks ناجحة | ربط مصدرية flags، ربط كشف Webhook، production route table مراجعة، واختبار التوافق قبل Runtime؛ لا تكامل حي بعد |
 | 2. ثقة نطاقات Roblox | مصنف مستقل موجود | مطابقة مضيفين دقيقة وقائمة موثقة من دليل Roblox، وفصل Arkose كطرف ثالث | جرد endpoints حقيقي، وتطبيع IDN/IP/ports في Adapter، واختبارات تأثير على وظائف اللعبة |
 | 3. تغطية الشبكة | جزئية | نقاط V6.1 الحالية، Shadow Redirect model، وإعادة تقييم newRequest على مستوى C | لا تغطية لكل background URLSession أو Network.framework/CFNetwork أو raw sockets/WebSocket/WebRTC/QUIC؛ لا Hooks جديدة قبل اختبار تطبيق تجريبي |
 | 4. تحليل محتوى الطلب | جزئي | Inspector لأسماء Headers وQuery وJSON وForm، ومؤشرات محدودة داخل Body، وFoundation Bridge تجريبية | فك ترميز آمن ومحدود، Base64 حيث يكون له مبرر، multipart/compressed/binary parsers، وربط Runtime حقيقي؛ لا فحص لقيم الترويسات |
@@ -115,9 +115,20 @@ GitHub Ruleset `Himayati-main-protection` (ID `30023815`) تم التحقق من
 - `STRICT`: لا يسمح إلا بـRoute دقيق ومصرح به، ويحظر كل REVIEW/WARN.
 
 نتائج CI على Commit الاختبار `7de8e733c4706895d653dc1ecb22f2d25eb9946f`:
-- Policy [50582048487](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048487): 328 اختبار Python + 77 C checks.
-- Foundation [50582048412](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048412): 31 assertions، 0 failures.
+- Policy [50582350005](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582350005): 328 اختبار Python + 79 C checks.
+- Foundation [50582349984](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582349984): 31 assertions، 0 failures.
 
 التفاصيل والحدود في `DECISION_ENGINE_CONTRACT_AR.md`. النموذج غير مربوط بـ`Tweak.xm` ولا يراقب Roblox فعلياً. لا توجد production routes، ولا ربط Webhook حقيقي، ولا فصل flags المؤكدة حسب المصدر عند الفحص الجزئي. STRICT قد يمنع معظم حركة اللعبة ما لم توجد route table حقيقية، لذلك لا يتم تفعيله في Dylib.
 
 لم يتغير `Tweak.xm` أو `Makefile` ولم تُبنَ Dylib جديدة.
+
+
+## آخر تحقق على Commit المصحح — 2026-12-20
+
+رأس Hardening: `970efe8d11d2ec1ec43aa00184c57b622a8f4274`.
+- Policy: **328 Python tests + 79 C checks**، نجاح.
+- Foundation: **31 assertions، 0 failures**.
+- التعديل المصحح يجعل global metadata لمدخل غير صالح `REVIEW/INVALID_INPUT` ولا يسمح بقيمة enum افتراضية ALLOW.
+- Policy [50582350005](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582350005) · Foundation [50582349984](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582349984).
+
+لا يعني هذا نجاح iOS/Roblox runtime أو جاهزية الدمج.
