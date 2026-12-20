@@ -1,6 +1,6 @@
 # المرحلة الأولى — بيئة الاختبار ومحرك السياسات
 
-**الحالة:** نموذج مستقل قيد التطوير على فرع `dev/phase0-preflight`.  
+**الحالة:** المحرك العام الأول موجود، وأُضيف فوقه منسّق قرار موحد كنموذج مستقل على فرع `hardening`. لا يزال غير مدمج في Runtime.  
 **لا يوجد دمج في V6.1 ولا تعديل للكود الحي في هذه المرحلة.**
 
 ## الهدف
@@ -120,3 +120,38 @@
 - `REVIEW` وسلوكه عند نقص المعلومات.
 
 لا يجوز جعل REVIEW يسمح تلقائياً في الوضع الصارم، ولا يجوز تفعيل منع عشوائي قد يعطّل تسجيل الدخول أو وظائف اللعبة. تبقى كل الوحدات منفصلة إلى حين إقرار هذا العقد واجتيازه اختبارات Canary وRegression.
+
+
+## تنفيذ عقد القرار الموحد — 2026-12-20
+
+أُضيف `HimayatiDecisionEngine.h/.c` لتجميع نتيجة السياسة العامة مع إذن Endpoint الدقيق. بخلاف التدقيق السابق، المنسّق يستدعي الآن `HGPolicyEvaluate` فعلياً، ثم يمرر التقييم إلى `RequestAdapter → EndpointPolicy`.
+
+### قاعدة عدم تجاوز الثقة
+
+- لا يمكن لـALLOW عام بسبب تصنيف مضيف Roblox أن يتجاوز رفض Route.
+- لا يمكن لـRoute ALLOW أن يتجاوز BLOCK عاماً لبيانات اعتماد مؤكدة إلى مضيف خارجي.
+- بيانات الاعتماد في مضيف Roblox موثق تبقى REVIEW في المحرك العام حتى يصرح بها Route دقيق.
+- صلاحية Route تشمل host + method + path + data flags، وليس اسم المضيف فقط.
+
+### الأوضاع
+
+- SHADOW يعرض قرار BALANCED المتوقع، لكن يظل PASS_THROUGH للطلبات الاعتيادية. قفل الطوارئ والحجر يبقيان BLOCK فعلياً.
+- BALANCED يحظر بيانات اعتماد مؤكدة غير مصرح بها، ويحظر الكتابة غير المصرح بها، ويصدر WARN للوجهات الخارجية غير الحساسة القابلة للفحص، وREVIEW للبيانات الناقصة أو Route غير المحسوم.
+- STRICT يسمح فقط بالـRoute الدقيق المصرح به؛ وكل حالة أخرى، بما فيها REVIEW، تصبح BLOCK.
+
+### نتائج الاختبارات على Commit `7de8e733c4706895d653dc1ecb22f2d25eb9946f`
+
+- `policy-tests`: **328/328** اختبارات Python.
+- اختبارات `HimayatiDecisionEngine`: **77 check**.
+- `foundation-bridge`: **31 assertions، 0 failures**.
+- Policy run: [50582048487](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048487).
+- Foundation run: [50582048412](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048412).
+
+### الفجوات المتبقية
+
+- `known_webhook` غير مربوط بمصدر كشف فعلي في المنسّق الحالي.
+- flags المؤكدة ليست مفصولة بحسب المصدر عند وجود جزء آخر غير مكتمل؛ لذلك قد يذهب مؤشر Header مع Body Stream إلى REVIEW.
+- لا توجد production route rules، ولا Objective-C runtime integration، ولا iPhone/Roblox tests.
+- تفعيل STRICT قبل بناء route table حقيقية قد يمنع معظم طلبات Roblox، ولذلك لا يُفعّل في Dylib.
+
+التفاصيل الكاملة في `DECISION_ENGINE_CONTRACT_AR.md`. V6.1 وملفات `Tweak.xm` و`Makefile` لم تتغير، ولم يتم بناء Dylib جديدة.
