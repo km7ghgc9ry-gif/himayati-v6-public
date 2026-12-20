@@ -48,7 +48,6 @@ static int hg_is_valid_mode(HGDecisionMode mode) {
 HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *input) {
     HGDecisionEngineResult result;
     HGRequestAdapterResult adapted;
-    HGRequestInspectorResult inspected;
     HGPolicyInput global_input = {0};
     HGPolicyResult global_policy;
     unsigned int detected_flags;
@@ -63,7 +62,6 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
     }
 
     adapted = HGRequestAdapterEvaluate(input->request, input->rules, input->rule_count);
-    inspected = HGRequestInspect(input->request->inspection);
 
     result = hg_decision_result(HG_POLICY_REVIEW,
                                 HG_POLICY_RISK_MEDIUM,
@@ -74,17 +72,18 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
     result.adapter_reason = adapted.adapter_reason;
     result.inspector_reason = adapted.inspector_reason;
     result.effective_data_flags = adapted.data_flags;
-    result.inspection_complete =
-        (adapted.inspection_complete != 0 && inspected.inspection_complete != 0) ? 1 : 0;
+    result.uncertain_data_flags = adapted.uncertain_data_flags;
+    result.header_data_flags = adapted.header_data_flags;
+    result.query_data_flags = adapted.query_data_flags;
+    result.body_data_flags = adapted.body_data_flags;
+    result.inspection_complete = adapted.inspection_complete;
     result.matched_rule_index = adapted.shadow.matched_rule_index;
 
     /*
      * Do not mistake conservative flags added after a failed/partial inspection
      * for confirmed findings. Strict mode still denies incomplete requests.
      */
-    detected_flags = result.inspection_complete
-        ? (inspected.data_flags & HG_DECISION_SENSITIVE_FLAGS)
-        : 0u;
+    detected_flags = adapted.detected_data_flags & HG_DECISION_SENSITIVE_FLAGS;
     result.detected_data_flags = detected_flags;
     has_sensitive_data = detected_flags != 0u;
 
@@ -167,7 +166,9 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
         result.decision = HG_POLICY_BLOCK;
         result.reason = HG_DECISION_REASON_POLICY_BLOCK;
         result.risk = HG_POLICY_RISK_HIGH;
-    } else if (has_sensitive_data) {
+    } else if (has_sensitive_data &&
+               !(adapted.shadow.policy_reason == HG_ENDPOINT_REASON_UNINSPECTABLE_BODY &&
+                 adapted.shadow.matched_rule_index >= 0)) {
         result.decision = HG_POLICY_BLOCK;
         result.risk = hg_risk_for_flags(detected_flags);
         result.reason = adapted.shadow.policy_reason == HG_ENDPOINT_REASON_NON_ROBLOX_HOST
