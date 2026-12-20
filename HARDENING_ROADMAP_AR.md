@@ -163,3 +163,29 @@ GitHub Ruleset `Himayati-main-protection` (ID `30023815`) تم التحقق من
 - آخر رأس: 1aedb8b33ac599295b92ad0699dc779893774515.
 - Policy: **408 Python + 119 C checks**، Foundation: **31/31**، كلها ناجحة.
 - هذا لا يحلل gzip/multipart/protobuf ولا يثبت تغطية Roblox runtime؛ جدول Production ما زال فارغاً، وV6.1 لم تتغير.
+
+
+## Typed unsupported-body canaries — 2026-12-20
+
+أُضيفت تصنيفات مستقلة لأجسام لا يملك Inspector محللات لها حالياً:
+
+| Body kind | Inspector reason | BALANCED | STRICT |
+|---|---|---|---|
+| MULTIPART | unsupported-multipart | REVIEW / PASS_THROUGH | BLOCK |
+| COMPRESSED (مثل gzip) | unsupported-content-encoding | REVIEW / PASS_THROUGH | BLOCK |
+| BINARY | unsupported-binary-format | REVIEW / PASS_THROUGH | BLOCK |
+
+التغيير لا يحاول تحليل هذه الأجسام أو فك ضغطها. كما أن فاحص Gzip لم يعد يبحث عن علامات نصية داخل البايتات المضغوطة، لأن نتيجة هذا البحث ليست دليلاً صالحاً على محتوى الحمولة.
+
+التصنيفات هي قيم Enum يمررها المستدعي بعد معرفة نوع الجسم من بيانات وصفية محللة. لا يقرأ هذا الـInspector قيم Content-Type أو Content-Encoding، ولا يحتفظ بها. **لم يُنفذ بعد ربط هذا التصنيف داخل Foundation/Objective-C bridge أو Tweak runtime**؛ لذلك لا يجوز اعتبار هذا اكتشافاً تلقائياً لأنواع الأجسام في Roblox حالياً. الجسم غير المعروف يظل UNSUPPORTED_BODY_KIND ويُراجع، لا يُسمح به باعتباره آمناً.
+
+اختبارات CI على الكود:
+- Policy [50587775477](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50587775477): **412 Python tests + 144 C DecisionEngine checks passed**؛ production route gate = **0 routes**.
+- Foundation [50587775467](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50587775467): **31 assertions, 0 failures**.
+
+المراجع المعيارية:
+- RFC 9110 يعرّف Content-Encoding كطبقة تحويل للتمثيل، مثل gzip: https://www.rfc-editor.org/rfc/rfc9110.html#section-8.4
+- RFC 7578 يعرّف multipart/form-data كأجزاء تفصلها boundary: https://www.rfc-editor.org/rfc/rfc7578.html#section-4
+
+الاختبارات وحدوية/ترجمية على GitHub runners فقط. لا تثبت فك الضغط أو تحليل multipart أو اعتراض طلبات Roblox على iPhone.
+
