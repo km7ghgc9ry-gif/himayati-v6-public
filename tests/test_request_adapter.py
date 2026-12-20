@@ -58,6 +58,7 @@ ENDPOINT_REASON_DATA_NOT_AUTHORIZED = 13
 ENDPOINT_REASON_UNINSPECTABLE_BODY = 8
 ENDPOINT_REASON_PANIC_LOCK = 2
 ENDPOINT_REASON_QUARANTINED = 3
+ENDPOINT_REASON_NON_ROBLOX_HOST = 5
 
 
 class EndpointRule(ctypes.Structure):
@@ -495,6 +496,108 @@ class RequestAdapterTests(unittest.TestCase):
         self.library.HGRequestAdapterReasonName.restype = ctypes.c_char_p
         self.assertEqual(self.library.HGRequestAdapterReasonName(ADAPTER_OK), b"ok")
         self.assertEqual(self.library.HGRequestAdapterReasonName(ADAPTER_PORT), b"port-not-443")
+
+
+    # Synthetic canaries use unmistakably fake markers. They are never real
+    # account credentials and must never appear in policy result structures.
+    def test_canary_cookie_header_is_flagged_but_shadow_does_not_block(self):
+        result, _, _ = self.evaluate(headers=["Cookie"])
+        self.assertEqual(result.data_flags & (DATA_CREDENTIALS | DATA_HEADERS),
+                         DATA_CREDENTIALS | DATA_HEADERS)
+        self.assert_review_passthrough(result)
+
+    def test_canary_token_in_query_is_flagged_but_shadow_does_not_block(self):
+        marker = "HIMAYATI_CANARY_QUERY_NOT_A_REAL_SECRET"
+        result, _, _ = self.evaluate(query=f"access_token={marker}")
+        self.assertEqual(result.data_flags & (DATA_CREDENTIALS | DATA_QUERY),
+                         DATA_CREDENTIALS | DATA_QUERY)
+        self.assert_review_passthrough(result)
+        self.assertNotIn(marker.encode("ascii"), bytes(result))
+
+    def test_canary_token_in_json_body_is_flagged_but_shadow_does_not_block(self):
+        marker = "HIMAYATI_CANARY_JSON_NOT_A_REAL_SECRET"
+        result, _, _ = self.evaluate(
+            body=f'{{"access_token":"{marker}"}}',
+            body_kind=BODY_JSON
+        )
+        self.assertNotEqual(result.data_flags & DATA_CREDENTIALS, 0)
+        self.assertEqual(result.shadow.policy_reason, ENDPOINT_REASON_DATA_NOT_AUTHORIZED)
+        self.assert_review_passthrough(result)
+        self.assertNotIn(marker.encode("ascii"), bytes(result))
+
+    def test_canary_password_in_form_body_is_flagged_but_shadow_does_not_block(self):
+        marker = "HIMAYATI_CANARY_FORM_NOT_A_REAL_SECRET"
+        result, _, _ = self.evaluate(
+            body=f"password={marker}",
+            body_kind=BODY_FORM
+        )
+        self.assertNotEqual(result.data_flags & DATA_CREDENTIALS, 0)
+        self.assert_review_passthrough(result)
+        self.assertNotIn(marker.encode("ascii"), bytes(result))
+
+    def test_external_canary_destination_is_reviewed_not_allowed_or_blocked(self):
+        marker = "HIMAYATI_CANARY_EXTERNAL_NOT_A_REAL_SECRET"
+        result, _, _ = self.evaluate(
+            host=b"collector.example",
+            method=b"POST",
+            path=b"/collect",
+            query=f"access_token={marker}"
+        )
+        self.assertNotEqual(result.data_flags & DATA_CREDENTIALS, 0)
+        self.assertEqual(result.shadow.policy_reason, ENDPOINT_REASON_NON_ROBLOX_HOST)
+        self.assert_review_passthrough(result)
+        self.assertNotIn(marker.encode("ascii"), bytes(result))
+
+    def test_canary_on_exact_first_party_route_requires_explicit_data_authorization(self):
+        result, _, _ = self.evaluate(
+            body='{"access_token":"HIMAYATI_CANARY_FIRST_PARTY_NOT_REAL"}',
+            body_kind=BODY_JSON
+        )
+        self.assertNotEqual(result.data_flags & DATA_CREDENTIALS, 0)
+        self.assertEqual(result.shadow.policy_reason, ENDPOINT_REASON_DATA_NOT_AUTHORIZED)
+        self.assert_review_passthrough(result)
+
+    def test_streamed_canary_body_remains_incomplete_and_passes_through(self):
+        result, _, _ = self.evaluate(
+            body="",
+            body_kind=BODY_FORM,
+            body_complete=0,
+            streamed=1
+        )
+        self.assertEqual(result.inspector_reason, INSPECTOR_STREAMED_BODY)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assert_review_passthrough(result)
+
+    def test_unsupported_binary_canary_body_is_not_treated_as_safe(self):
+        result, _, _ = self.evaluate(
+            body=b"\\x00\\x01HIMAYATI_CANARY_BINARY",
+            body_kind=BODY_OTHER
+        )
+        self.assertEqual(result.inspector_reason, INSPECTOR_UNSUPPORTED_BODY)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assert_review_passthrough(result)
+
+    def test_emergency_panic_lock_still_blocks_canary_request(self):
+        result, _, _ = self.evaluate(
+            query="access_token=HIMAYATI_CANARY_PANIC_NOT_REAL",
+            panic_mode=1
+        )
+        self.assertEqual(result.shadow.policy_decision, BLOCK)
+        self.assertEqual(result.shadow.policy_reason, ENDPOINT_REASON_PANIC_LOCK)
+        self.assertEqual(result.shadow.event, SHADOW_EMERGENCY_BLOCK)
+        self.assertEqual(result.shadow.action, ACTION_BLOCK_EMERGENCY)
+
+    def test_emergency_quarantine_still_blocks_canary_request(self):
+        result, _, _ = self.evaluate(
+            body='{"access_token":"HIMAYATI_CANARY_QUARANTINE_NOT_REAL"}',
+            body_kind=BODY_JSON,
+            quarantined_host=1
+        )
+        self.assertEqual(result.shadow.policy_decision, BLOCK)
+        self.assertEqual(result.shadow.policy_reason, ENDPOINT_REASON_QUARANTINED)
+        self.assertEqual(result.shadow.event, SHADOW_EMERGENCY_BLOCK)
+        self.assertEqual(result.shadow.action, ACTION_BLOCK_EMERGENCY)
+
 
 
 if __name__ == "__main__":
