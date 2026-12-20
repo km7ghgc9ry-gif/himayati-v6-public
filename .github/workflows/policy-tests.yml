@@ -37,3 +37,16 @@ jobs:
 
       - name: Compile and test the isolated C policy engine
         run: python3 -m unittest discover -s tests -v
+
+      - name: Compile and run unified decision engine tests
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -pedantic -I. \
+            HimayatiDecisionEngine.c \
+            HimayatiRequestAdapter.c \
+            HimayatiRequestInspector.c \
+            HimayatiShadowPolicy.c \
+            HimayatiEndpointPolicy.c \
+            HimayatiHostPolicy.c \
+            tests/test_decision_engine.c \
+            -o /tmp/himayati-decision-engine-tests
+          /tmp/himayati-decision-engine-tests
