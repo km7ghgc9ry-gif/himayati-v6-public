@@ -121,7 +121,7 @@ def _valid_exact_path(path, where, errors):
         errors.append(f"{where}: unsafe or ambiguous exact path")
         return False
     if any(_sensitive_path_segment(segment) for segment in path.split("/")[1:] if segment):
-        errors.append(f"{where}: possible personal identifier, token, or dynamic path segment")
+        errors.append(f"{where}: possible personal identifier, token, or dynamic-looking path segment")
         return False
     return True
 
@@ -261,8 +261,12 @@ def _evidence(value, where, route, errors):
         if review["decision"] != "approved":
             errors.append(f"{where}.review.decision: must be approved")
         _text(review["reviewer"], f"{where}.review.reviewer", 80, errors)
+        if isinstance(review["reviewer"], str) and EMAIL_RE.search(review["reviewer"]):
+            errors.append(f"{where}.reviewer: email addresses are not accepted")
         _date(review["reviewed_at"], f"{where}.review.reviewed_at", errors)
         _text(review["rationale"], f"{where}.review.rationale", 300, errors)
+        if isinstance(review["rationale"], str) and (EMAIL_RE.search(review["rationale"]) or SECRET_VALUE_RE.search(review["rationale"])):
+            errors.append(f"{where}.rationale: possible personal data or secret value")
         scope = review["scope"]
         if (not isinstance(scope, list) or any(not isinstance(x, str) for x in scope)
                 or len(scope) != len(set(scope)) or set(scope) != REVIEW_SCOPE):

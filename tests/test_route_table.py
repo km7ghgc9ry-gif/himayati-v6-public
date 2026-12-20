@@ -212,6 +212,10 @@ class RouteTableTests(unittest.TestCase):
         route["evidence"]["review"]["rationale"] = "token=AbCdEf0123456789"
         errors = validate(self.doc([route]), True)
         self.assertTrue(any("rationale: possible personal data" in e for e in errors))
+        route = self.route()
+        route["evidence"]["review"]["reviewer"] = "alice@example.com"
+        errors = validate(self.doc([route]), True)
+        self.assertTrue(any("reviewer: email addresses are not accepted" in e for e in errors))
 
     def test_dynamic_looking_path_segments_are_rejected(self):
         for path in ("/users/12345678/profile",
