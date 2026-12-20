@@ -2,7 +2,7 @@
 
 **التاريخ:** 2026-12-20  
 **الفرع:** `hardening`  
-**Commit إضافة الاختبارات:** `648d63c1e3da24302cd7d6345abbad18c7760b9e`
+**Commit آخر تصحيح واختبار للـCanary:** `832b80dd831aa4d5d1b6d92fca23ba837810c573`
 
 ## هدف الاختبار
 
@@ -37,8 +37,8 @@
 
 ## نتائج CI
 
-- Policy workflow run [50581216192](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50581216192): **328 tests, OK**.
-- Foundation workflow run [50581215906](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50581215906): **31 assertions, 0 failures**.
+- Policy workflow run [50581386367](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50581386367): **328 tests, OK**.
+- Foundation workflow run [50581386319](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50581386319): **31 assertions, 0 failures**.
 
 ## ما تثبته وما لا تثبته
 
