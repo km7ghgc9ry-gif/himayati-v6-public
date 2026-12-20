@@ -145,10 +145,96 @@ static void HGTestUnsupportedBodyTypeIsNotAssumedSafe(void) {
         request.HTTPBody = [NSData dataWithBytes:"\x01\x02" length:2u];
         HGRequestAdapterResult result =
             HGFoundationBridgeEvaluateURLRequest(request, &rule, 1u, 0, 0);
-        HG_CHECK("unsupported body incomplete", result.inspection_complete == 0);
-        HG_CHECK("unsupported body reason",
+        HG_CHECK("binary body incomplete", result.inspection_complete == 0);
+        HG_CHECK("binary body reason",
+                 result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_BINARY_FORMAT);
+        HG_CHECK("binary body review", result.shadow.policy_decision == HG_ENDPOINT_REVIEW);
+    }
+}
+static void HGTestMultipartBodyIsTypedAndReviewed(void) {
+    @autoreleasepool {
+        HGEndpointRule rule = HGReadRule();
+        NSMutableURLRequest *request =
+            HGRequest(@"https://www.roblox.com/__himayati_foundation_test__/read", @"GET");
+        [request setValue:@"multipart/form-data; boundary=fixture-boundary"
+            forHTTPHeaderField:@"Content-Type"];
+        request.HTTPBody = [@"--fixture-boundary\r\nContent-Disposition: form-data; name=\"message\"\r\n\r\nhello\r\n--fixture-boundary--\r\n"
+            dataUsingEncoding:NSUTF8StringEncoding];
+        HGRequestAdapterResult result =
+            HGFoundationBridgeEvaluateURLRequest(request, &rule, 1u, 0, 0);
+        HG_CHECK("multipart body has typed unsupported reason",
+                 result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_MULTIPART);
+        HG_CHECK("multipart body remains incomplete", result.inspection_complete == 0);
+        HG_CHECK("multipart body is reviewed", result.shadow.policy_decision == HG_ENDPOINT_REVIEW);
+    }
+}
+
+static void HGTestGzipContentEncodingIsTypedAndReviewed(void) {
+    @autoreleasepool {
+        HGEndpointRule rule = HGReadRule();
+        NSMutableURLRequest *request =
+            HGRequest(@"https://www.roblox.com/__himayati_foundation_test__/read", @"GET");
+        const unsigned char gzipBytes[] =
+            {0x1fu, 0x8bu, 0x08u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x03u};
+        [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+        [request setValue:@"gzip" forHTTPHeaderField:@"Content-Encoding"];
+        request.HTTPBody = [NSData dataWithBytes:gzipBytes length:sizeof(gzipBytes)];
+        HGRequestAdapterResult result =
+            HGFoundationBridgeEvaluateURLRequest(request, &rule, 1u, 0, 0);
+        HG_CHECK("gzip content encoding has typed unsupported reason",
+                 result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_CONTENT_ENCODING);
+        HG_CHECK("gzip body remains incomplete", result.inspection_complete == 0);
+        HG_CHECK("gzip body is reviewed", result.shadow.policy_decision == HG_ENDPOINT_REVIEW);
+    }
+}
+
+static void HGTestUnknownContentEncodingFailsClosed(void) {
+    @autoreleasepool {
+        HGEndpointRule rule = HGReadRule();
+        NSMutableURLRequest *request =
+            HGRequest(@"https://www.roblox.com/__himayati_foundation_test__/read", @"GET");
+        [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+        [request setValue:@"x-fixture-transform" forHTTPHeaderField:@"Content-Encoding"];
+        request.HTTPBody = [@"{\"page\":2}" dataUsingEncoding:NSUTF8StringEncoding];
+        HGRequestAdapterResult result =
+            HGFoundationBridgeEvaluateURLRequest(request, &rule, 1u, 0, 0);
+        HG_CHECK("unknown content encoding is not parsed as plain JSON",
+                 result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_CONTENT_ENCODING);
+        HG_CHECK("unknown content encoding is incomplete", result.inspection_complete == 0);
+        HG_CHECK("unknown content encoding is reviewed",
+                 result.shadow.policy_decision == HG_ENDPOINT_REVIEW);
+    }
+}
+
+static void HGTestIdentityContentEncodingDoesNotBreakJSON(void) {
+    @autoreleasepool {
+        HGEndpointRule rule = HGReadRule();
+        NSMutableURLRequest *request =
+            HGRequest(@"https://www.roblox.com/__himayati_foundation_test__/read", @"GET");
+        [request setValue:@"application/json; charset=utf-8" forHTTPHeaderField:@"Content-Type"];
+        [request setValue:@"identity" forHTTPHeaderField:@"Content-Encoding"];
+        request.HTTPBody = [@"{\"page\":2}" dataUsingEncoding:NSUTF8StringEncoding];
+        HGRequestAdapterResult result =
+            HGFoundationBridgeEvaluateURLRequest(request, &rule, 1u, 0, 0);
+        HG_CHECK("identity coding keeps JSON inspector complete",
+                 result.inspection_complete == 1);
+        HG_CHECK("identity coding preserves exact-route eligibility",
+                 result.shadow.policy_decision == HG_ENDPOINT_ALLOW);
+    }
+}
+
+static void HGTestUnknownMediaTypeRemainsGenericUnsupported(void) {
+    @autoreleasepool {
+        HGEndpointRule rule = HGReadRule();
+        NSMutableURLRequest *request =
+            HGRequest(@"https://www.roblox.com/__himayati_foundation_test__/read", @"GET");
+        [request setValue:@"application/x-fixture-unknown" forHTTPHeaderField:@"Content-Type"];
+        request.HTTPBody = [@"opaque" dataUsingEncoding:NSUTF8StringEncoding];
+        HGRequestAdapterResult result =
+            HGFoundationBridgeEvaluateURLRequest(request, &rule, 1u, 0, 0);
+        HG_CHECK("unknown media type stays generic unsupported",
                  result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_BODY_KIND);
-        HG_CHECK("unsupported body review", result.shadow.policy_decision == HG_ENDPOINT_REVIEW);
+        HG_CHECK("unknown media type stays incomplete", result.inspection_complete == 0);
     }
 }
 
@@ -229,6 +315,11 @@ int main(void) {
         HGTestFormBodyIsInspected();
         HGTestBodyStreamIsNotConsumed();
         HGTestUnsupportedBodyTypeIsNotAssumedSafe();
+        HGTestMultipartBodyIsTypedAndReviewed();
+        HGTestGzipContentEncodingIsTypedAndReviewed();
+        HGTestUnknownContentEncodingFailsClosed();
+        HGTestIdentityContentEncodingDoesNotBreakJSON();
+        HGTestUnknownMediaTypeRemainsGenericUnsupported();
         HGTestHTTPAndUserInfoAreReviewed();
         HGTestPercentEncodedPathIsPreserved();
         HGTestQueryKeyRemainsEncodedForInspection();

@@ -11,7 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
  *
  * - Reads URLComponents.percentEncodedPath / percentEncodedQuery.
  * - Supplies header names only; it never passes header values to the inspector.
- * - Reads Content-Type only to select a supported body parser.
+ * - Reads Content-Type and Content-Encoding only to select a bounded parser
+ *   or an explicit unsupported-body classification; neither value is kept.
  * - Reads NSData in httpBody when present and bounded by the C inspector.
  * - Never opens, reads, copies, or consumes httpBodyStream.
  * - Returns only metadata/enums from HGRequestAdapterResult.

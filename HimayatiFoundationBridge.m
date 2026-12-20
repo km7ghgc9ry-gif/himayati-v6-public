@@ -4,10 +4,44 @@ static const char *HGUTF8String(NSString * _Nullable value) {
     return value == nil ? NULL : [value UTF8String];
 }
 
+static BOOL HGHasUnsupportedContentEncoding(NSString * _Nullable value) {
+    NSString *trimmed;
+    NSArray<NSString *> *codings;
+    NSString *coding;
+
+    if (value == nil) {
+        return NO;
+    }
+
+    trimmed = [value stringByTrimmingCharactersInSet:
+        [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0u) {
+        return YES;
+    }
+
+    codings = [trimmed componentsSeparatedByString:@","];
+    if (codings.count == 0u) {
+        return YES;
+    }
+
+    for (coding in codings) {
+        NSString *normalized = [[coding
+            stringByTrimmingCharactersInSet:
+                [NSCharacterSet whitespaceAndNewlineCharacterSet]]
+            lowercaseString];
+        if (normalized.length == 0u ||
+            ![normalized isEqualToString:@"identity"]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static HGInspectorBodyKind HGBodyKindForRequest(NSURLRequest *request,
                                                  BOOL hasBody,
                                                  BOOL hasBodyStream) {
     NSString *contentType;
+    NSString *contentEncoding;
     NSString *mimeType;
 
     if (!hasBody && !hasBodyStream) {
@@ -15,6 +49,12 @@ static HGInspectorBodyKind HGBodyKindForRequest(NSURLRequest *request,
     }
     if (hasBodyStream) {
         return HG_INSPECTOR_BODY_OTHER;
+    }
+
+    /* Any non-identity coding is unsupported until a bounded decoder exists. */
+    contentEncoding = [request valueForHTTPHeaderField:@"Content-Encoding"];
+    if (HGHasUnsupportedContentEncoding(contentEncoding)) {
+        return HG_INSPECTOR_BODY_COMPRESSED;
     }
 
     contentType = [request valueForHTTPHeaderField:@"Content-Type"];
@@ -26,12 +66,26 @@ static HGInspectorBodyKind HGBodyKindForRequest(NSURLRequest *request,
         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
         lowercaseString];
 
+    if ([mimeType hasPrefix:@"multipart/"]) {
+        return HG_INSPECTOR_BODY_MULTIPART;
+    }
     if ([mimeType isEqualToString:@"application/json"] ||
         [mimeType hasSuffix:@"+json"]) {
         return HG_INSPECTOR_BODY_JSON;
     }
     if ([mimeType isEqualToString:@"application/x-www-form-urlencoded"]) {
         return HG_INSPECTOR_BODY_FORM_URLENCODED;
+    }
+    if ([mimeType isEqualToString:@"application/octet-stream"] ||
+        [mimeType isEqualToString:@"application/protobuf"] ||
+        [mimeType isEqualToString:@"application/x-protobuf"] ||
+        [mimeType isEqualToString:@"application/cbor"] ||
+        [mimeType isEqualToString:@"application/msgpack"] ||
+        [mimeType isEqualToString:@"application/x-msgpack"] ||
+        [mimeType hasPrefix:@"image/"] ||
+        [mimeType hasPrefix:@"audio/"] ||
+        [mimeType hasPrefix:@"video/"]) {
+        return HG_INSPECTOR_BODY_BINARY;
     }
     return HG_INSPECTOR_BODY_OTHER;
 }
@@ -113,8 +167,9 @@ HGFoundationBridgeEvaluateURLRequest(NSURLRequest * _Nullable request,
     }
 
     /*
-     * allHTTPHeaderFields is used only to enumerate names. The only header
-     * value read is Content-Type, solely to select JSON/Form/Other parsing.
+     * allHTTPHeaderFields is used only to enumerate names. Content-Type and
+     * Content-Encoding are read transiently to choose a body-kind enum; their
+     * values, including multipart boundaries, never enter the C input/result.
      */
     for (headerIndex = 0u;
          headerIndex < headerCount && headerIndex < HG_INSPECTOR_MAX_HEADERS;
