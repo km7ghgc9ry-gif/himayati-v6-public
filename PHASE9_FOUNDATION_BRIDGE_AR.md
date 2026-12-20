@@ -116,3 +116,7 @@ Foundation Bridge منفذة كـObjective-C module مستقل. لا يجوز د
 ### حدود الثقة
 
 هذا اختبار Foundation helper على macOS، وليس Hookاً حياً. الجسر نفسه لا يزال غير مربوط بـTweak.xm أو Roblox runtime؛ ولم نثبت بعد أن كل طلبات Roblox تمر عبر URLRequest/Foundation helper. كما لا يثبت الاختبار فك gzip أو تحليل multipart، بل يثبت فقط أن هذه الأنواع لا تُعامل كـJSON/Form مفحوصة ولا تحصل على ALLOW.
+
+## بوابة اختبار iOS Simulator
+
+أضيفت مرحلة منفصلة لتنفيذ حالات Foundation نفسها داخل iOS Simulator. راجع [PHASE10_IOS_SIMULATOR_AR.md](PHASE10_IOS_SIMULATOR_AR.md). نجاح المحاكي لا يُعد اختبار iPhone حقيقياً ولا يثبت تغطية Roblox runtime.

@@ -1,6 +1,9 @@
 #import <Foundation/Foundation.h>
 #import "../HimayatiFoundationBridge.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+
 static unsigned int gTestsRun = 0u;
 static unsigned int gFailures = 0u;
 
@@ -307,7 +310,9 @@ static void HGTestAuthorizedWriteRouteUsesFoundationBody(void) {
     }
 }
 
-int main(void) {
+
+int HGRunFoundationBridgeTests(unsigned int *tests_run,
+                               unsigned int *failures) {
     @autoreleasepool {
         HGTestExactRequestAllowsInShadow();
         HGTestAuthorizationHeaderIsClassifiedWithoutReturningValue();
@@ -326,6 +331,23 @@ int main(void) {
         HGTestAuthorizedWriteRouteUsesFoundationBody();
     }
 
-    printf("Foundation bridge tests: %u, failures: %u\n", gTestsRun, gFailures);
+    if (tests_run != NULL) {
+        *tests_run = gTestsRun;
+    }
+    if (failures != NULL) {
+        *failures = gFailures;
+    }
     return gFailures == 0u ? EXIT_SUCCESS : EXIT_FAILURE;
 }
+
+#ifndef HG_FOUNDATION_BRIDGE_IOS_SIMULATOR
+int main(void) {
+    unsigned int tests_run = 0u;
+    unsigned int failures = 0u;
+    int status = HGRunFoundationBridgeTests(&tests_run, &failures);
+
+    printf("Foundation bridge tests: %u, failures: %u\\n",
+           tests_run, failures);
+    return status;
+}
+#endif
