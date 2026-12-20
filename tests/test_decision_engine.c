@@ -95,6 +95,8 @@ int main(void) {
     CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
     CHECK(result.reason == HG_DECISION_REASON_EXACT_ROUTE_ALLOWED);
     CHECK(result.endpoint_decision == HG_ENDPOINT_ALLOW);
+    CHECK(result.global_policy_decision == HG_POLICY_ALLOW);
+    CHECK(result.global_policy_reason == HG_POLICY_REASON_ALLOWED_FIRST_PARTY);
     CHECK(result.inspection_complete == 1);
 
     /* SHADOW reports a sensitive-data block without enforcing ordinary traffic. */
@@ -108,6 +110,8 @@ int main(void) {
     CHECK(result.risk == HG_POLICY_RISK_CRITICAL);
     CHECK(result.reason == HG_DECISION_REASON_SENSITIVE_DATA_UNAUTHORIZED);
     CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    CHECK(result.global_policy_decision == HG_POLICY_REVIEW);
+    CHECK(result.global_policy_reason == HG_POLICY_REASON_FIRST_PARTY_SENSITIVE_REVIEW);
     CHECK(result.detected_data_flags ==
           (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_SENSITIVE_HEADERS));
 
@@ -136,6 +140,8 @@ int main(void) {
     CHECK(result.decision == HG_POLICY_BLOCK);
     CHECK(result.action == HG_DECISION_ACTION_BLOCK);
     CHECK(result.reason == HG_DECISION_REASON_SENSITIVE_DATA_EXTERNAL);
+    CHECK(result.global_policy_decision == HG_POLICY_BLOCK);
+    CHECK(result.global_policy_reason == HG_POLICY_REASON_SENSITIVE_QUERY);
     CHECK((result.detected_data_flags & HG_ENDPOINT_DATA_SENSITIVE_QUERY) != 0u);
 
     /* A token-like JSON body on an unapproved first-party route is blocked. */
@@ -197,7 +203,20 @@ int main(void) {
     result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, NULL, 0u);
     CHECK(result.decision == HG_POLICY_WARN);
     CHECK(result.reason == HG_DECISION_REASON_UNVERIFIED_DESTINATION);
+    CHECK(result.global_policy_decision == HG_POLICY_ALLOW);
+    CHECK(result.global_policy_reason == HG_POLICY_REASON_ALLOWED_EXTERNAL_READ);
     CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+
+    /* STRICT globally denies a safe but untrusted external destination. */
+    request = hg_base_request(&inspection);
+    request.host = "cdn.example";
+    request.path = "/asset";
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, NULL, 0u);
+    CHECK(result.global_policy_decision == HG_POLICY_BLOCK);
+    CHECK(result.global_policy_reason == HG_POLICY_REASON_STRICT_EXTERNAL);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.reason == HG_DECISION_REASON_STRICT_DEFAULT_DENY);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
 
     /* Unauthorized writes to an exact route are blocked in BALANCED. */
     request = hg_base_request(&inspection);
@@ -223,6 +242,8 @@ int main(void) {
     result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, NULL, 0u);
     CHECK(result.decision == HG_POLICY_BLOCK);
     CHECK(result.risk == HG_POLICY_RISK_HIGH);
+    CHECK(result.global_policy_decision == HG_POLICY_BLOCK);
+    CHECK(result.global_policy_reason == HG_POLICY_REASON_PERSONAL_IDENTIFIER_WRITE);
     CHECK(result.action == HG_DECISION_ACTION_BLOCK);
 
     /* Unsupported binary data remains REVIEW in BALANCED. */
