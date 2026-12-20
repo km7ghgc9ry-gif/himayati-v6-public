@@ -22,15 +22,15 @@
 
 | المرحلة | الحالة | ما هو موجود فعلاً | ما ينقص قبل اعتبارها مكتملة |
 |---|---|---|---|
-| 0. خط الأساس والجدوى | مكتملة جزئياً | V6.1 محفوظة بفرع وبصمات؛ اختبار 10 دقائق موثق؛ دراسة URL Filter ومحددات التوقيع | إثبات entitlement في provisioning profile واختبار توقيع/تثبيت عينة Apple على iPhone؛ إعداد حماية main |
-| 1. محرك السياسات | نماذج مستقلة، غير موحدة | `HimayatiPolicy` منفصل عن مسار `RequestAdapter → EndpointPolicy → ShadowPolicy`; تدقيق Canary أثبت اختلاف القرار النظري عن التنفيذ في وضع Shadow | عقد واحد يربط كشف المحتوى وRoute authorization وRisk/Decision، مع فصل WOULD_BLOCK عن BLOCK الفعلي وتحديد REVIEW لكل وضع؛ لا تكامل Runtime |
+| 0. خط الأساس والجدوى | مكتملة جزئياً | V6.1 محفوظة بفرع وبصمات؛ اختبار 10 دقائق موثق؛ دراسة URL Filter؛ Ruleset حماية main نشط ومتحقق | إثبات entitlement في provisioning profile واختبار توقيع/تثبيت عينة Apple على iPhone وتقييم تغطية Roblox |
+| 1. محرك السياسات | منسّق قرار موحد كنموذج مستقل | `HimayatiDecisionEngine` يستدعي `HimayatiPolicy` ثم `RequestAdapter → EndpointPolicy`; يفصل decision عن action ويحدد SHADOW/BALANCED/STRICT؛ 77 C checks ناجحة | ربط مصدرية flags، ربط كشف Webhook، production route table مراجعة، واختبار التوافق قبل Runtime؛ لا تكامل حي بعد |
 | 2. ثقة نطاقات Roblox | مصنف مستقل موجود | مطابقة مضيفين دقيقة وقائمة موثقة من دليل Roblox، وفصل Arkose كطرف ثالث | جرد endpoints حقيقي، وتطبيع IDN/IP/ports في Adapter، واختبارات تأثير على وظائف اللعبة |
 | 3. تغطية الشبكة | جزئية | نقاط V6.1 الحالية، Shadow Redirect model، وإعادة تقييم newRequest على مستوى C | لا تغطية لكل background URLSession أو Network.framework/CFNetwork أو raw sockets/WebSocket/WebRTC/QUIC؛ لا Hooks جديدة قبل اختبار تطبيق تجريبي |
 | 4. تحليل محتوى الطلب | جزئي | Inspector لأسماء Headers وQuery وJSON وForm، ومؤشرات محدودة داخل Body، وFoundation Bridge تجريبية | فك ترميز آمن ومحدود، Base64 حيث يكون له مبرر، multipart/compressed/binary parsers، وربط Runtime حقيقي؛ لا فحص لقيم الترويسات |
 | 5. محرك Luau | جزئي/مبدئي | ماسح نصي Regex لـLua، فك URL/Base64/Hex محدود، تتبع بعض روابط التحميل الحرفية دون تنفيذ | Parser Luau AST مثبت الإصدار، تحليل تدفق البيانات، taint analysis، وتمييز unresolved/encrypted payloads |
 | 6. لوحة التحكم | مبدئي | لوحة V6.1 الحالية تعرض بعض الحالات والعدادات | مركز مراقبة موحد، سجل أحداث منقح، فلاتر وتقارير وتصدير؛ لا نعرض أعداد الطلبات كعدد هجمات |
 | 7. تحديث القواعد | لم يبدأ | قواعد ثابتة مضمنة في نماذج الاختبار | ملف Versioned rules، توقيع رقمي، تحقق/rollback، حماية من downgrade، وعدم تنفيذ كود بعيد |
-| 8. الاختبارات الأمنية والجهاز | جزئي | 328 اختباراً على Linux بعد إضافة 10 حالات Canary اصطناعية، و31 assertion Foundation على macOS | مصفوفة أوسع تشمل Base64/encoded payloads وRedirect وmultipart وحالات عدم الفحص، وقياس أداء/ذاكرة، iOS Simulator ثم جهاز فعلي بحساب ثانوي |
+| 8. الاختبارات الأمنية والجهاز | جزئي | 328 اختبار Python، و77 تحققاً لمحرك القرار C، و31 assertion Foundation على macOS؛ جميعها ناجحة على Commit `7de8e73` | مصفوفة أوسع تشمل Base64/encoded payloads وRedirect وmultipart وحالات عدم الفحص، وقياس أداء/ذاكرة، iOS Simulator ثم جهاز فعلي بحساب ثانوي |
 | 9. الإصدار النهائي | لم يبدأ | Manifest وبصمات ونسخة رجوع | بوابات أمن/توافق/توقيع وأداء وجهاز ناجحة، تقرير فجوات، وبناء قابل للتحقق |
 
 **تنبيه ترقيم:** المراحل المسماة Phase 4–9 في تقارير التطوير السابقة كانت مراحل هندسية داخلية لبناء Endpoint/Shadow/Redirect/Inspector/Adapter/Foundation. جرى هنا إعادة تصنيفها حسب خارطة الطريق الجديدة أعلاه؛ لا يعني تشابه الرقم أن المرحلة المقابلة في الخطة الجديدة مكتملة.
@@ -39,6 +39,7 @@
 
 ### محرك السياسة والنطاق
 - `HimayatiPolicy.c/.h`
+- `HimayatiDecisionEngine.c/.h`
 - `HimayatiHostPolicy.c/.h`
 - `HimayatiEndpointPolicy.c/.h`
 
@@ -56,7 +57,7 @@
 - `tools/audit_lua_chain.py`
 
 ### الاختبارات
-- `tests/` بما فيها اختبارات محرك السياسة، النطاق، endpoint، Shadow، Redirect، inspector، adapter، Foundation وLua.
+- `tests/` بما فيها اختبارات محرك السياسة، DecisionEngine، النطاق، endpoint، Shadow، Redirect، inspector، adapter، Foundation وLua.
 - اختبار صلاحية URL Filter entitlement التجريبي: `tests/test_url_filter_entitlement.py`.
 
 ## بوابات التنفيذ الإلزامية
@@ -89,7 +90,7 @@ Hardening أصبح فرع التطوير الموحد ومرجع الأعمال 
 - GitHub Actions Foundation bridge run #2 (`50577599636`) نجح: **31 assertions، 0 failures** على macOS 26.
 - هذا نجاح CI على Linux/macOS runner؛ ليس اختبار iOS Simulator أو iPhone.
 - `Tweak.xm` و`Makefile` في Hardening ما زالا مطابقين لبصمات V6.1.
-- `main` ما زال غير محمي، وURL Filter entitlement غير مثبت؛ لذلك PR الموحد سيبقى Draft.
+- `main` محمي عبر Ruleset نشط؛ URL Filter entitlement غير مثبت، لذلك PR الموحد سيبقى Draft.
 
 
 ## تحديث مصفوفة Canary — 2026-12-20
@@ -103,3 +104,20 @@ Hardening أصبح فرع التطوير الموحد ومرجع الأعمال 
 ## تحديث حماية main — 2026-12-20
 
 GitHub Ruleset `Himayati-main-protection` (ID `30023815`) تم التحقق من تفاصيله عبر API: Active، يستهدف `refs/heads/main`، يطلب Pull Request وفحصي `policy-tests` و`foundation-bridge`، يفرض تحديث الفرع، ويمنع الحذف وnon-fast-forward. الموافقات المطلوبة صفر لتفادي self-review deadlock، وقائمة Bypass فارغة.
+
+
+## تنفيذ منسّق القرار الموحد — 2026-12-20
+
+أُضيفت طبقة `HimayatiDecisionEngine` مستقلة. تستدعي `HGPolicyEvaluate` أولاً، ثم تفرض إذن Endpoint الدقيق، وتُخرج Decision/Risk/Reason/Action منفصلة.
+
+- `SHADOW`: يعرض القرار المتوقع لكنه يمرر الطلبات الاعتيادية؛ Panic/Quarantine فقط تبقى حظراً طارئاً.
+- `BALANCED`: يحظر بيانات اعتماد مؤكدة غير مصرح بها، ويمنع الكتابة غير المصرح بها؛ الحالات الناقصة تبقى REVIEW؛ الوجهة الخارجية غير الحساسة قد تحصل WARN.
+- `STRICT`: لا يسمح إلا بـRoute دقيق ومصرح به، ويحظر كل REVIEW/WARN.
+
+نتائج CI على Commit الاختبار `7de8e733c4706895d653dc1ecb22f2d25eb9946f`:
+- Policy [50582048487](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048487): 328 اختبار Python + 77 C checks.
+- Foundation [50582048412](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048412): 31 assertions، 0 failures.
+
+التفاصيل والحدود في `DECISION_ENGINE_CONTRACT_AR.md`. النموذج غير مربوط بـ`Tweak.xm` ولا يراقب Roblox فعلياً. لا توجد production routes، ولا ربط Webhook حقيقي، ولا فصل flags المؤكدة حسب المصدر عند الفحص الجزئي. STRICT قد يمنع معظم حركة اللعبة ما لم توجد route table حقيقية، لذلك لا يتم تفعيله في Dylib.
+
+لم يتغير `Tweak.xm` أو `Makefile` ولم تُبنَ Dylib جديدة.
