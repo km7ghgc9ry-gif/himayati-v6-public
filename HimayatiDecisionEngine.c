@@ -46,6 +46,8 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
     HGDecisionEngineResult result;
     HGRequestAdapterResult adapted;
     HGRequestInspectorResult inspected;
+    HGPolicyInput global_input = {0};
+    HGPolicyResult global_policy;
     unsigned int detected_flags;
     int has_sensitive_data;
     int emergency_block;
@@ -83,12 +85,44 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
     result.detected_data_flags = detected_flags;
     has_sensitive_data = detected_flags != 0u;
 
+    /*
+     * First run the general policy evaluator for global signals, then apply
+     * the exact endpoint authorization. A general first-party REVIEW is not
+     * an authorization; only the exact-route evaluator may grant ALLOW.
+     */
+    global_input.scheme = input->request->scheme;
+    global_input.host = input->request->host;
+    global_input.method = input->request->method;
+    global_input.strict_mode = input->mode == HG_DECISION_MODE_STRICT;
+    global_input.panic_mode = input->request->panic_mode;
+    global_input.host_class = input->request->host != NULL
+        ? HGHostClassify(input->request->host)
+        : HG_HOST_INVALID;
+    global_input.quarantined_host = input->request->quarantined_host;
+    global_input.known_webhook = 0;
+    global_input.has_sensitive_header =
+        (detected_flags & HG_ENDPOINT_DATA_SENSITIVE_HEADERS) != 0u;
+    global_input.has_sensitive_query =
+        (detected_flags & HG_ENDPOINT_DATA_SENSITIVE_QUERY) != 0u;
+    global_input.body_has_credentials =
+        (detected_flags & HG_ENDPOINT_DATA_CREDENTIALS) != 0u;
+    global_input.body_has_personal_identifiers =
+        (detected_flags & HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS) != 0u;
+    global_input.body_inspection_incomplete = result.inspection_complete == 0;
+    global_policy = HGPolicyEvaluate(&global_input);
+    result.global_policy_decision = global_policy.decision;
+    result.global_policy_reason = global_policy.reason;
+    result.global_policy_risk = global_policy.risk;
+
     emergency_block =
         adapted.shadow.action == HG_SHADOW_ACTION_BLOCK_EMERGENCY ||
         adapted.shadow.event == HG_SHADOW_EVENT_EMERGENCY_BLOCK;
 
-    if (emergency_block) {
-        if (adapted.shadow.policy_reason == HG_ENDPOINT_REASON_PANIC_LOCK) {
+    if (emergency_block ||
+        global_policy.reason == HG_POLICY_REASON_PANIC_LOCK ||
+        global_policy.reason == HG_POLICY_REASON_QUARANTINED_HOST) {
+        if (adapted.shadow.policy_reason == HG_ENDPOINT_REASON_PANIC_LOCK ||
+            global_policy.reason == HG_POLICY_REASON_PANIC_LOCK) {
             result.decision = HG_POLICY_BLOCK;
             result.reason = HG_DECISION_REASON_PANIC_LOCK;
         } else {
@@ -97,6 +131,28 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
         }
         result.risk = HG_POLICY_RISK_CRITICAL;
         result.action = HG_DECISION_ACTION_BLOCK;
+        return result;
+    }
+
+    /* Global BLOCK rules cannot be relaxed by a later route allow rule. */
+    if (global_policy.decision == HG_POLICY_BLOCK) {
+        result.decision = HG_POLICY_BLOCK;
+        result.risk = global_policy.risk;
+        if (global_policy.reason == HG_POLICY_REASON_STRICT_EXTERNAL) {
+            result.reason = HG_DECISION_REASON_STRICT_DEFAULT_DENY;
+        } else if (global_policy.reason == HG_POLICY_REASON_SENSITIVE_HEADER ||
+                   global_policy.reason == HG_POLICY_REASON_SENSITIVE_QUERY ||
+                   global_policy.reason == HG_POLICY_REASON_CREDENTIAL_BODY ||
+                   global_policy.reason == HG_POLICY_REASON_PERSONAL_IDENTIFIER_WRITE) {
+            result.reason = HG_DECISION_REASON_SENSITIVE_DATA_EXTERNAL;
+        } else if (global_policy.reason == HG_POLICY_REASON_KNOWN_WEBHOOK) {
+            result.reason = HG_DECISION_REASON_KNOWN_WEBHOOK;
+        } else {
+            result.reason = HG_DECISION_REASON_POLICY_BLOCK;
+        }
+        result.action = input->mode == HG_DECISION_MODE_SHADOW
+            ? HG_DECISION_ACTION_PASS_THROUGH
+            : HG_DECISION_ACTION_BLOCK;
         return result;
     }
 
