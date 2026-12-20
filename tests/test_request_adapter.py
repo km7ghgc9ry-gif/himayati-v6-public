@@ -34,6 +34,9 @@ BODY_NONE = 0
 BODY_FORM = 1
 BODY_JSON = 2
 BODY_OTHER = 3
+BODY_MULTIPART = 4
+BODY_COMPRESSED = 5
+BODY_BINARY = 6
 
 ADAPTER_OK = 0
 ADAPTER_INVALID_INPUT = 1
@@ -53,6 +56,9 @@ INSPECTOR_INCOMPLETE_BODY = 8
 INSPECTOR_UNSUPPORTED_BODY = 9
 INSPECTOR_MALFORMED_JSON = 11
 INSPECTOR_OPAQUE_ENCODED_VALUE = 13
+INSPECTOR_UNSUPPORTED_MULTIPART = 14
+INSPECTOR_UNSUPPORTED_CONTENT_ENCODING = 15
+INSPECTOR_UNSUPPORTED_BINARY_FORMAT = 16
 
 ENDPOINT_REASON_ALLOWED = 14
 ENDPOINT_REASON_DATA_NOT_AUTHORIZED = 13
@@ -417,6 +423,25 @@ class RequestAdapterTests(unittest.TestCase):
                          DATA_CREDENTIALS | DATA_PERSONAL | DATA_HEADERS | DATA_QUERY)
         self.assert_review_passthrough(result)
         self.assertNotIn(encoded.encode("ascii"), bytes(result))
+
+    def test_multipart_and_gzip_canaries_are_reviewed_not_allowed(self):
+        cases = (
+            (BODY_MULTIPART,
+             b"--fixture-boundary\r\nContent-Disposition: form-data; name=\"message\"\r\n\r\nhello\r\n--fixture-boundary--\r\n",
+             INSPECTOR_UNSUPPORTED_MULTIPART),
+            (BODY_COMPRESSED, bytes([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03]),
+             INSPECTOR_UNSUPPORTED_CONTENT_ENCODING),
+            (BODY_BINARY, bytes([0x00, 0x7f, 0x80, 0xff]),
+             INSPECTOR_UNSUPPORTED_BINARY_FORMAT),
+        )
+        for body_kind, body, expected_reason in cases:
+            with self.subTest(body_kind=body_kind):
+                result, _, _ = self.evaluate(body=body, body_kind=body_kind)
+                self.assertEqual(result.inspector_reason, expected_reason)
+                self.assertEqual(result.inspection_complete, 0)
+                self.assertEqual(result.detected_data_flags, 0)
+                self.assertEqual(result.uncertain_data_flags, DATA_CREDENTIALS | DATA_PERSONAL)
+                self.assert_review_passthrough(result)
 
     def test_streamed_body_is_never_consumed_and_is_reviewed(self):
         result, _, _ = self.evaluate(

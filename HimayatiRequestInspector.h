@@ -20,7 +20,10 @@ typedef enum {
     HG_INSPECTOR_BODY_NONE = 0,
     HG_INSPECTOR_BODY_FORM_URLENCODED,
     HG_INSPECTOR_BODY_JSON,
-    HG_INSPECTOR_BODY_OTHER
+    HG_INSPECTOR_BODY_OTHER,
+    HG_INSPECTOR_BODY_MULTIPART,
+    HG_INSPECTOR_BODY_COMPRESSED,
+    HG_INSPECTOR_BODY_BINARY
 } HGInspectorBodyKind;
 
 typedef enum {
@@ -37,7 +40,10 @@ typedef enum {
     HG_INSPECTOR_REASON_MALFORMED_FORM,
     HG_INSPECTOR_REASON_MALFORMED_JSON,
     HG_INSPECTOR_REASON_JSON_LIMIT,
-    HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE
+    HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE,
+    HG_INSPECTOR_REASON_UNSUPPORTED_MULTIPART,
+    HG_INSPECTOR_REASON_UNSUPPORTED_CONTENT_ENCODING,
+    HG_INSPECTOR_REASON_UNSUPPORTED_BINARY_FORMAT
 } HGInspectorReason;
 
 /* Header NAMES only: header values are never exposed or copied. Query points
@@ -45,8 +51,11 @@ typedef enum {
  * returned or stored. Encoded parameter names are treated as ambiguous.
  *
  * Body support is limited to JSON and application/x-www-form-urlencoded.
- * Base64/JWT-shaped opaque JSON string values, unknown encodings, streams
- * and partial captures remain incomplete; values are never decoded/stored. */
+ * Base64/JWT-shaped opaque JSON string values, multipart bodies, compressed
+ * bodies, other binary formats, unknown encodings, streams and partial
+ * captures remain incomplete; values are never decoded/stored. The caller
+ * may set a specific body kind from parsed metadata, without passing or
+ * retaining Content-Type/Content-Encoding header values here. */
 typedef struct {
     const char *const *header_names;
     size_t header_count;

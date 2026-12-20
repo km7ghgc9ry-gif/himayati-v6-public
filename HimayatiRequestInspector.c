@@ -529,7 +529,7 @@ HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) 
     }
     if ((input->body_capture_complete != 0 && input->body_capture_complete != 1) ||
         (input->body_streamed != 0 && input->body_streamed != 1) ||
-        (unsigned int)input->body_kind > (unsigned int)HG_INSPECTOR_BODY_OTHER) {
+        (unsigned int)input->body_kind > (unsigned int)HG_INSPECTOR_BODY_BINARY) {
         hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_INPUT,
                            HG_ENDPOINT_DATA_CREDENTIALS |
                            HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
@@ -599,21 +599,36 @@ HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) 
         }
 
         if (input->body_length > 0u) {
-            hg_inspect_body_markers(input->body, input->body_length, &result);
-            if (input->body_kind == HG_INSPECTOR_BODY_FORM_URLENCODED) {
-                hg_inspect_form(input->body, input->body_length, &result);
-            } else if (input->body_kind == HG_INSPECTOR_BODY_JSON) {
-                HGInspectorReason json_reason =
-                    hg_inspect_json(input->body, input->body_length, &result);
-                if (json_reason != HG_INSPECTOR_REASON_OK) {
-                    hg_mark_incomplete(&result, json_reason,
+            if (input->body_kind == HG_INSPECTOR_BODY_MULTIPART) {
+                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_UNSUPPORTED_MULTIPART,
+                                   HG_ENDPOINT_DATA_CREDENTIALS |
+                                   HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+            } else if (input->body_kind == HG_INSPECTOR_BODY_COMPRESSED) {
+                /* Never scan compressed octets for plaintext markers. */
+                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_UNSUPPORTED_CONTENT_ENCODING,
+                                   HG_ENDPOINT_DATA_CREDENTIALS |
+                                   HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+            } else if (input->body_kind == HG_INSPECTOR_BODY_BINARY) {
+                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_UNSUPPORTED_BINARY_FORMAT,
+                                   HG_ENDPOINT_DATA_CREDENTIALS |
+                                   HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+            } else {
+                hg_inspect_body_markers(input->body, input->body_length, &result);
+                if (input->body_kind == HG_INSPECTOR_BODY_FORM_URLENCODED) {
+                    hg_inspect_form(input->body, input->body_length, &result);
+                } else if (input->body_kind == HG_INSPECTOR_BODY_JSON) {
+                    HGInspectorReason json_reason =
+                        hg_inspect_json(input->body, input->body_length, &result);
+                    if (json_reason != HG_INSPECTOR_REASON_OK) {
+                        hg_mark_incomplete(&result, json_reason,
+                                           HG_ENDPOINT_DATA_CREDENTIALS |
+                                           HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+                    }
+                } else {
+                    hg_mark_incomplete(&result, HG_INSPECTOR_REASON_UNSUPPORTED_BODY_KIND,
                                        HG_ENDPOINT_DATA_CREDENTIALS |
                                        HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
                 }
-            } else {
-                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_UNSUPPORTED_BODY_KIND,
-                                   HG_ENDPOINT_DATA_CREDENTIALS |
-                                   HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
             }
         }
 
@@ -643,6 +658,9 @@ const char *HGInspectorReasonName(HGInspectorReason reason) {
         case HG_INSPECTOR_REASON_MALFORMED_JSON: return "malformed-json";
         case HG_INSPECTOR_REASON_JSON_LIMIT: return "json-limit";
         case HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE: return "opaque-encoded-value";
+        case HG_INSPECTOR_REASON_UNSUPPORTED_MULTIPART: return "unsupported-multipart";
+        case HG_INSPECTOR_REASON_UNSUPPORTED_CONTENT_ENCODING: return "unsupported-content-encoding";
+        case HG_INSPECTOR_REASON_UNSUPPORTED_BINARY_FORMAT: return "unsupported-binary-format";
         default: return "unknown";
     }
 }

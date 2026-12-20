@@ -85,6 +85,8 @@ int main(void) {
     const char json_canary[] = "{\"access_token\":\"HIMAYATI_CANARY_JSON_NOT_REAL\"}";
     const char personal_canary[] = "{\"device_id\":\"HIMAYATI_CANARY_DEVICE_NOT_REAL\"}";
     const unsigned char binary_body[] = {0x00u, 0x01u, 'H', 'I', 'M', 'A', 'Y', 'A', 'T', 'I'};
+    static const unsigned char gzip_body[] = {0x1fu, 0x8bu, 0x08u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x03u};
+    static const unsigned char multipart_body[] = "--fixture-boundary\r\nContent-Disposition: form-data; name=\"message\"\r\n\r\nhello\r\n--fixture-boundary--\r\n";
 
     /* A complete, exact, non-sensitive route may be allowed. */
     inspection = hg_empty_inspection();
@@ -327,6 +329,63 @@ int main(void) {
     CHECK(result.decision == HG_POLICY_REVIEW);
     CHECK(result.reason == HG_DECISION_REASON_UNINSPECTABLE_REQUEST);
     CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+
+    /* Multipart and compressed bodies must never be considered inspected. */
+    inspection = hg_empty_inspection();
+    inspection.body = multipart_body;
+    inspection.body_length = sizeof(multipart_body) - 1u;
+    inspection.body_kind = HG_INSPECTOR_BODY_MULTIPART;
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_SHADOW, &request, &rule, 1u);
+    CHECK(result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_MULTIPART);
+    CHECK(result.inspection_complete == 0);
+    CHECK(result.detected_data_flags == 0u);
+    CHECK((result.uncertain_data_flags &
+           (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS)) ==
+          (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS));
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    inspection = hg_empty_inspection();
+    inspection.body = gzip_body;
+    inspection.body_length = sizeof(gzip_body);
+    inspection.body_kind = HG_INSPECTOR_BODY_COMPRESSED;
+    request = hg_base_request(&inspection);
+    result = hg_evaluate(HG_DECISION_MODE_SHADOW, &request, &rule, 1u);
+    CHECK(result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_CONTENT_ENCODING);
+    CHECK(result.inspection_complete == 0);
+    CHECK(result.detected_data_flags == 0u);
+    CHECK((result.uncertain_data_flags &
+           (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS)) ==
+          (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS));
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    inspection = hg_empty_inspection();
+    inspection.body = binary_body;
+    inspection.body_length = sizeof(binary_body);
+    inspection.body_kind = HG_INSPECTOR_BODY_BINARY;
+    request = hg_base_request(&inspection);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.inspector_reason == HG_INSPECTOR_REASON_UNSUPPORTED_BINARY_FORMAT);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
 
     /* Emergency controls override Shadow and ordinary policy outcomes. */
     inspection = hg_empty_inspection();

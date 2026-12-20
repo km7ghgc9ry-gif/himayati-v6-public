@@ -20,6 +20,9 @@ BODY_NONE = 0
 BODY_FORM = 1
 BODY_JSON = 2
 BODY_OTHER = 3
+BODY_MULTIPART = 4
+BODY_COMPRESSED = 5
+BODY_BINARY = 6
 
 REASON_OK = 0
 REASON_INVALID_INPUT = 1
@@ -35,6 +38,9 @@ REASON_MALFORMED_FORM = 10
 REASON_MALFORMED_JSON = 11
 REASON_JSON_LIMIT = 12
 REASON_OPAQUE_ENCODED_VALUE = 13
+REASON_UNSUPPORTED_MULTIPART = 14
+REASON_UNSUPPORTED_CONTENT_ENCODING = 15
+REASON_UNSUPPORTED_BINARY_FORMAT = 16
 
 
 class InspectorInput(ctypes.Structure):
@@ -349,6 +355,33 @@ class RequestInspectorTests(unittest.TestCase):
         self.assertEqual(result.inspection_complete, 0)
         self.assertEqual(result.reason, REASON_INCOMPLETE_BODY)
 
+    def test_multipart_body_is_explicitly_uninspectable(self):
+        body = (
+            b"--fixture-boundary\r\n"
+            b'Content-Disposition: form-data; name="message"\r\n\r\n'
+            b"hello\r\n--fixture-boundary--\r\n"
+        )
+        result = self.inspect(body=body, body_kind=BODY_MULTIPART)
+        self.assertEqual(result.reason, REASON_UNSUPPORTED_MULTIPART)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+
+    def test_gzip_content_coding_is_explicitly_uninspectable(self):
+        body = bytes([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03])
+        result = self.inspect(body=body, body_kind=BODY_COMPRESSED)
+        self.assertEqual(result.reason, REASON_UNSUPPORTED_CONTENT_ENCODING)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+
+    def test_other_binary_media_is_explicitly_uninspectable(self):
+        result = self.inspect(body=bytes([0x00, 0x7f, 0x80, 0xff]), body_kind=BODY_BINARY)
+        self.assertEqual(result.reason, REASON_UNSUPPORTED_BINARY_FORMAT)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+
     def test_unknown_binary_body_kind_forces_incomplete(self):
         result = self.inspect(body=b"\x00\x01\x02", body_kind=BODY_OTHER)
         self.assertEqual(result.inspection_complete, 0)
@@ -448,6 +481,9 @@ class RequestInspectorTests(unittest.TestCase):
         self.assertEqual(self.library.HGInspectorReasonName(REASON_MALFORMED_JSON), b"malformed-json")
         self.assertEqual(self.library.HGInspectorReasonName(REASON_STREAMED_BODY), b"streamed-body")
         self.assertEqual(self.library.HGInspectorReasonName(REASON_OPAQUE_ENCODED_VALUE), b"opaque-encoded-value")
+        self.assertEqual(self.library.HGInspectorReasonName(REASON_UNSUPPORTED_MULTIPART), b"unsupported-multipart")
+        self.assertEqual(self.library.HGInspectorReasonName(REASON_UNSUPPORTED_CONTENT_ENCODING), b"unsupported-content-encoding")
+        self.assertEqual(self.library.HGInspectorReasonName(REASON_UNSUPPORTED_BINARY_FORMAT), b"unsupported-binary-format")
 
 
 if __name__ == "__main__":
