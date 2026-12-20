@@ -80,3 +80,10 @@ Apple تفرق بين حساب مطور مجاني واشتراك Apple Develope
 - iOS Simulator / iPhone install: لم يُختبر.
 
 **لا نبدأ تنفيذ المسار B الكامل ولا ننفق على backend حتى يظهر PASS من provisioning profile مناسب.**
+
+
+## نتيجة أداة فحص Entitlement
+
+أضيفت أداة محلية `tools/check_url_filter_entitlement.py`، مع 9 اختبارات لاختبار منطق قراءة قيمة provisioning profile. نجحت ضمن GitHub Actions run #11، حيث اجتازت المجموعة **318/318 اختباراً**.
+
+هذه الاختبارات تستخدم بيانات Plist اصطناعية فقط؛ لم يتم فحص ملف provisioning profile تابع لحساب Apple الحقيقي، ولذلك حالة entitlement ما زالت **غير مثبتة**. لا ترفع ملف provisioning إلى المستودع العام.
