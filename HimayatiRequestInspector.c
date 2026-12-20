@@ -41,6 +41,21 @@ static void hg_mark_incomplete(HGRequestInspectorResult *result,
     if (result->inspection_complete) result->reason = reason;
     result->inspection_complete = 0;
     result->data_flags |= conservative_flags;
+    result->uncertain_data_flags |= conservative_flags;
+}
+
+static void hg_mark_detected(HGRequestInspectorResult *result,
+                             HGFieldSource source,
+                             unsigned int detected_flags) {
+    result->data_flags |= detected_flags;
+    result->detected_data_flags |= detected_flags;
+    if (source == HG_FIELD_SOURCE_HEADER) {
+        result->header_data_flags |= detected_flags;
+    } else if (source == HG_FIELD_SOURCE_QUERY) {
+        result->query_data_flags |= detected_flags;
+    } else if (source == HG_FIELD_SOURCE_BODY) {
+        result->body_data_flags |= detected_flags;
+    }
 }
 
 static void hg_classify_field_name(const unsigned char *name, size_t length,
@@ -65,6 +80,7 @@ static void hg_classify_field_name(const unsigned char *name, size_t length,
         "authentication"
     };
     size_t i;
+    unsigned int flags = HG_ENDPOINT_DATA_NONE;
     int credential_match = 0, personal_match = 0, header_match = 0;
 
     for (i = 0u; i < sizeof(credentials)/sizeof(credentials[0]); i++) {
@@ -80,22 +96,26 @@ static void hg_classify_field_name(const unsigned char *name, size_t length,
     }
 
     if (credential_match) {
-        result->data_flags |= HG_ENDPOINT_DATA_CREDENTIALS;
+        flags |= HG_ENDPOINT_DATA_CREDENTIALS;
         if (source == HG_FIELD_SOURCE_HEADER) {
-            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
+            flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
         } else if (source == HG_FIELD_SOURCE_QUERY) {
-            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_QUERY;
+            flags |= HG_ENDPOINT_DATA_SENSITIVE_QUERY;
         }
     }
     if (personal_match) {
-        result->data_flags |= HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS;
+        flags |= HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS;
         if (source == HG_FIELD_SOURCE_HEADER) {
-            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
+            flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
         } else if (source == HG_FIELD_SOURCE_QUERY) {
-            result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_QUERY;
+            flags |= HG_ENDPOINT_DATA_SENSITIVE_QUERY;
         }
     }
-    if (header_match) result->data_flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
+    if (header_match) flags |= HG_ENDPOINT_DATA_SENSITIVE_HEADERS;
+
+    if (flags != HG_ENDPOINT_DATA_NONE) {
+        hg_mark_detected(result, source, flags);
+    }
 }
 
 static int hg_is_header_token(unsigned char c) {
@@ -172,7 +192,8 @@ static void hg_inspect_body_markers(const unsigned char *body, size_t length,
     size_t i;
     for (i = 0u; i < sizeof(markers)/sizeof(markers[0]); i++) {
         if (hg_body_contains_marker(body, length, markers[i])) {
-            result->data_flags |= HG_ENDPOINT_DATA_CREDENTIALS;
+            hg_mark_detected(result, HG_FIELD_SOURCE_BODY,
+                             HG_ENDPOINT_DATA_CREDENTIALS);
             return;
         }
     }
@@ -399,6 +420,11 @@ HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) 
     size_t i, count;
 
     result.data_flags = HG_ENDPOINT_DATA_NONE;
+    result.detected_data_flags = HG_ENDPOINT_DATA_NONE;
+    result.header_data_flags = HG_ENDPOINT_DATA_NONE;
+    result.query_data_flags = HG_ENDPOINT_DATA_NONE;
+    result.body_data_flags = HG_ENDPOINT_DATA_NONE;
+    result.uncertain_data_flags = HG_ENDPOINT_DATA_NONE;
     result.reason = HG_INSPECTOR_REASON_OK;
     result.inspection_complete = 1;
 
