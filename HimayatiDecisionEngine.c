@@ -15,6 +15,9 @@ static HGDecisionEngineResult hg_decision_result(HGPolicyDecision decision,
     result.risk = risk;
     result.reason = reason;
     result.action = action;
+    result.global_policy_decision = HG_POLICY_REVIEW;
+    result.global_policy_reason = HG_POLICY_REASON_INVALID_INPUT;
+    result.global_policy_risk = HG_POLICY_RISK_MEDIUM;
     result.endpoint_decision = HG_ENDPOINT_REVIEW;
     result.endpoint_reason = HG_ENDPOINT_REASON_INVALID_INPUT;
     result.adapter_reason = HG_ADAPTER_REASON_INVALID_INPUT;
@@ -191,10 +194,6 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
             ? HG_DECISION_REASON_AMBIGUOUS_ROUTE
             : HG_DECISION_REASON_ROUTE_NOT_AUTHORIZED;
         result.risk = HG_POLICY_RISK_MEDIUM;
-    } else if (adapted.shadow.policy_reason == HG_ENDPOINT_REASON_WRITE_NOT_AUTHORIZED) {
-        result.decision = HG_POLICY_BLOCK;
-        result.reason = HG_DECISION_REASON_WRITE_NOT_AUTHORIZED;
-        result.risk = HG_POLICY_RISK_HIGH;
     } else {
         result.decision = HG_POLICY_REVIEW;
         result.reason = HG_DECISION_REASON_UNSUPPORTED_REQUEST;
