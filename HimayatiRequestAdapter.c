@@ -9,12 +9,22 @@ static const unsigned int HG_ADAPTER_ALL_SENSITIVE_FLAGS =
 static HGRequestAdapterResult hg_adapter_result(HGRequestAdapterReason adapter_reason,
                                                  HGInspectorReason inspector_reason,
                                                  unsigned int data_flags,
+                                                 unsigned int detected_data_flags,
+                                                 unsigned int uncertain_data_flags,
+                                                 unsigned int header_data_flags,
+                                                 unsigned int query_data_flags,
+                                                 unsigned int body_data_flags,
                                                  int inspection_complete,
                                                  HGShadowResult shadow) {
     HGRequestAdapterResult result;
     result.adapter_reason = adapter_reason;
     result.inspector_reason = inspector_reason;
     result.data_flags = data_flags;
+    result.detected_data_flags = detected_data_flags;
+    result.uncertain_data_flags = uncertain_data_flags;
+    result.header_data_flags = header_data_flags;
+    result.query_data_flags = query_data_flags;
+    result.body_data_flags = body_data_flags;
     result.inspection_complete = inspection_complete ? 1 : 0;
     result.shadow = shadow;
     return result;
@@ -62,6 +72,8 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
     HGShadowResult shadow;
     HGRequestAdapterReason adapter_reason = HG_ADAPTER_REASON_OK;
     unsigned int flags;
+    unsigned int detected_flags;
+    unsigned int uncertain_flags;
     int metadata_valid = 1;
     int inspection_complete;
 
@@ -71,6 +83,11 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
         return hg_adapter_result(HG_ADAPTER_REASON_INVALID_INPUT,
                                  inspected.reason,
                                  inspected.data_flags,
+                                 inspected.detected_data_flags,
+                                 inspected.uncertain_data_flags,
+                                 inspected.header_data_flags,
+                                 inspected.query_data_flags,
+                                 inspected.body_data_flags,
                                  0,
                                  shadow);
     }
@@ -81,6 +98,8 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
      */
     inspected = HGRequestInspect(input->inspection);
     flags = inspected.data_flags;
+    detected_flags = inspected.detected_data_flags;
+    uncertain_flags = inspected.uncertain_data_flags;
 
     if ((input->url_components_valid != 0 && input->url_components_valid != 1) ||
         (input->path_is_percent_encoded != 0 && input->path_is_percent_encoded != 1) ||
@@ -108,6 +127,7 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
     } else if (input->url_has_userinfo != 0) {
         adapter_reason = HG_ADAPTER_REASON_URL_USERINFO_PRESENT;
         flags |= HG_ENDPOINT_DATA_CREDENTIALS;
+        detected_flags |= HG_ENDPOINT_DATA_CREDENTIALS;
         metadata_valid = 0;
     } else if (!hg_adapter_is_https(input->scheme)) {
         adapter_reason = HG_ADAPTER_REASON_UNSUPPORTED_SCHEME;
@@ -123,6 +143,7 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
             adapter_reason = HG_ADAPTER_REASON_INSPECTION_INCOMPLETE;
         }
         flags |= HG_ADAPTER_ALL_SENSITIVE_FLAGS;
+        uncertain_flags |= HG_ADAPTER_ALL_SENSITIVE_FLAGS;
     }
 
     if (!metadata_valid) {
@@ -132,13 +153,15 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
          * the endpoint engine, while emergency controls still take precedence.
          */
         flags |= HG_ADAPTER_ALL_SENSITIVE_FLAGS;
+        uncertain_flags |= HG_ADAPTER_ALL_SENSITIVE_FLAGS;
     }
 
     endpoint.scheme = input->scheme;
     endpoint.host = input->host;
     endpoint.method = input->method;
     endpoint.path = input->path;
-    endpoint.observed_data_flags = flags;
+    endpoint.observed_data_flags = detected_flags;
+    endpoint.uncertain_data_flags = uncertain_flags;
     endpoint.body_inspection_complete = inspection_complete;
     endpoint.panic_mode = input->panic_mode;
     endpoint.quarantined_host = input->quarantined_host;
@@ -148,6 +171,11 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
     return hg_adapter_result(adapter_reason,
                              inspected.reason,
                              flags,
+                             detected_flags,
+                             uncertain_flags,
+                             inspected.header_data_flags,
+                             inspected.query_data_flags,
+                             inspected.body_data_flags,
                              inspection_complete,
                              shadow);
 }
