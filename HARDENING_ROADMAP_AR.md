@@ -81,3 +81,12 @@
 ## الحالة النهائية
 
 Hardening أصبح فرع التطوير الموحد ومرجع الأعمال القادمة. هذا لا يحوّل النماذج إلى حماية حية؛ النسخة المرجعية V6.1 فقط هي النسخة التي أبلغ المستخدم عن اختبارها على الجهاز.
+
+
+## تحقق فرع Hardening الموحد
+
+- GitHub Actions policy tests run #11 (`50577596986`) نجح: **318/318 اختباراً** (`Ran 318 tests ... OK`).
+- GitHub Actions Foundation bridge run #2 (`50577599636`) نجح: **31 assertions، 0 failures** على macOS 26.
+- هذا نجاح CI على Linux/macOS runner؛ ليس اختبار iOS Simulator أو iPhone.
+- `Tweak.xm` و`Makefile` في Hardening ما زالا مطابقين لبصمات V6.1.
+- `main` ما زال غير محمي، وURL Filter entitlement غير مثبت؛ لذلك PR الموحد سيبقى Draft.
