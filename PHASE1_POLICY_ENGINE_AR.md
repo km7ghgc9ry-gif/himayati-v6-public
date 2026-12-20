@@ -142,10 +142,10 @@
 ### نتائج الاختبارات على Commit `7de8e733c4706895d653dc1ecb22f2d25eb9946f`
 
 - `policy-tests`: **328/328** اختبارات Python.
-- اختبارات `HimayatiDecisionEngine`: **77 check**.
+- اختبارات `HimayatiDecisionEngine`: **79 check**.
 - `foundation-bridge`: **31 assertions، 0 failures**.
-- Policy run: [50582048487](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048487).
-- Foundation run: [50582048412](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048412).
+- Policy run: [50582350005](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582350005).
+- Foundation run: [50582349984](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582349984).
 
 ### الفجوات المتبقية
 
@@ -160,3 +160,15 @@
 ### تصحيح fail-closed للـmetadata
 
 تم ضبط القيم الافتراضية لنتيجة المنسّق بحيث تكون حقول السياسة العامة `REVIEW / INVALID_INPUT` عند مدخل API غير صالح، بدلاً من enum صفر الذي يساوي ALLOW. أضيفت اختبارات C لهذا الشرط، وأزيل فرع شرطي مكرر في التنفيذ.
+
+
+### إعادة التحقق بعد تصحيح defaults
+
+على رأس Hardening `970efe8d11d2ec1ec43aa00184c57b622a8f4274`:
+- Python policy tests: **328/328**.
+- Unified DecisionEngine: **79 checks**.
+- Foundation bridge: **31 assertions، 0 failures**.
+- Policy run [50582350005](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582350005).
+- Foundation run [50582349984](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582349984).
+
+هذه النتيجة تشمل اختباراً يثبت أن invalid API input لا ينتج global `ALLOW`.
