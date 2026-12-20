@@ -1,0 +1,252 @@
+#include "HimayatiDecisionEngine.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static unsigned int g_checks = 0u;
+
+#define CHECK(condition) do { \
+    g_checks++; \
+    if (!(condition)) { \
+        fprintf(stderr, "FAIL at line %d: %s\n", __LINE__, #condition); \
+        return 1; \
+    } \
+} while (0)
+
+static HGRequestInspectorInput hg_empty_inspection(void) {
+    HGRequestInspectorInput inspection = {0};
+    inspection.body_kind = HG_INSPECTOR_BODY_NONE;
+    inspection.body_capture_complete = 1;
+    return inspection;
+}
+
+static HGRequestAdapterInput hg_base_request(const HGRequestInspectorInput *inspection) {
+    HGRequestAdapterInput request = {0};
+    request.url_components_valid = 1;
+    request.path_is_percent_encoded = 1;
+    request.query_is_percent_encoded = 1;
+    request.url_has_userinfo = 0;
+    request.effective_port = 443u;
+    request.scheme = "https";
+    request.host = "www.roblox.com";
+    request.method = "GET";
+    request.path = "/__himayati_decision_test__/read";
+    request.inspection = inspection;
+    request.panic_mode = 0;
+    request.quarantined_host = 0;
+    return request;
+}
+
+static HGEndpointRule hg_read_rule(unsigned int allowed_data_flags) {
+    HGEndpointRule rule = {0};
+    rule.host = "www.roblox.com";
+    rule.method = "GET";
+    rule.path = "/__himayati_decision_test__/read";
+    rule.purpose = "unit-test-only";
+    rule.evidence_ref = "synthetic-fixture-only";
+    rule.allowed_data_flags = allowed_data_flags;
+    rule.allow_write = 0;
+    return rule;
+}
+
+static HGDecisionEngineResult hg_evaluate(HGDecisionMode mode,
+                                           const HGRequestAdapterInput *request,
+                                           const HGEndpointRule *rules,
+                                           size_t rule_count) {
+    HGDecisionEngineInput input = {0};
+    input.mode = mode;
+    input.request = request;
+    input.rules = rules;
+    input.rule_count = rule_count;
+    return HGDecisionEngineEvaluate(&input);
+}
+
+int main(void) {
+    HGRequestInspectorInput inspection;
+    HGRequestAdapterInput request;
+    HGEndpointRule rule;
+    HGDecisionEngineResult result;
+    const char *cookie_header[] = {"Cookie"};
+    const char query_canary[] = "access_token=HIMAYATI_CANARY_QUERY_NOT_REAL";
+    const char json_canary[] = "{\"access_token\":\"HIMAYATI_CANARY_JSON_NOT_REAL\"}";
+    const char personal_canary[] = "{\"device_id\":\"HIMAYATI_CANARY_DEVICE_NOT_REAL\"}";
+    const unsigned char binary_body[] = {0x00u, 0x01u, 'H', 'I', 'M', 'A', 'Y', 'A', 'T', 'I'};
+
+    /* A complete, exact, non-sensitive route may be allowed. */
+    inspection = hg_empty_inspection();
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_ALLOW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    CHECK(result.reason == HG_DECISION_REASON_EXACT_ROUTE_ALLOWED);
+    CHECK(result.endpoint_decision == HG_ENDPOINT_ALLOW);
+    CHECK(result.inspection_complete == 1);
+
+    /* SHADOW reports a sensitive-data block without enforcing ordinary traffic. */
+    inspection = hg_empty_inspection();
+    inspection.header_names = cookie_header;
+    inspection.header_count = 1u;
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_SHADOW, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.risk == HG_POLICY_RISK_CRITICAL);
+    CHECK(result.reason == HG_DECISION_REASON_SENSITIVE_DATA_UNAUTHORIZED);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    CHECK(result.detected_data_flags ==
+          (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_SENSITIVE_HEADERS));
+
+    /* BALANCED enforces confirmed credentials not authorized by the exact route. */
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    /* Explicitly authorized data on an exact route may be allowed. */
+    rule = hg_read_rule(HG_ENDPOINT_DATA_CREDENTIALS |
+                        HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_ALLOW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    CHECK(result.risk == HG_POLICY_RISK_LOW);
+
+    /* A token-like Query sent to an external destination is blocked in BALANCED. */
+    inspection = hg_empty_inspection();
+    inspection.query = query_canary;
+    inspection.query_length = strlen(query_canary);
+    request = hg_base_request(&inspection);
+    request.host = "collector.example";
+    request.method = "POST";
+    request.path = "/collect";
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, NULL, 0u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+    CHECK(result.reason == HG_DECISION_REASON_SENSITIVE_DATA_EXTERNAL);
+    CHECK((result.detected_data_flags & HG_ENDPOINT_DATA_SENSITIVE_QUERY) != 0u);
+
+    /* A token-like JSON body on an unapproved first-party route is blocked. */
+    inspection = hg_empty_inspection();
+    inspection.body = (const unsigned char *)json_canary;
+    inspection.body_length = strlen(json_canary);
+    inspection.body_kind = HG_INSPECTOR_BODY_JSON;
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.reason == HG_DECISION_REASON_SENSITIVE_DATA_UNAUTHORIZED);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    /* Explicit route authorization can permit the inspected credential field. */
+    rule = hg_read_rule(HG_ENDPOINT_DATA_CREDENTIALS);
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_ALLOW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+
+    /* An incomplete stream remains REVIEW in BALANCED, not silently ALLOW. */
+    inspection = hg_empty_inspection();
+    inspection.body_kind = HG_INSPECTOR_BODY_FORM_URLENCODED;
+    inspection.body_capture_complete = 0;
+    inspection.body_streamed = 1;
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.reason == HG_DECISION_REASON_UNINSPECTABLE_REQUEST);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    CHECK(result.inspection_complete == 0);
+    CHECK(result.detected_data_flags == 0u);
+    CHECK(result.effective_data_flags == HG_ADAPTER_ALL_SENSITIVE_FLAGS);
+
+    /* STRICT fails closed for the same incomplete stream. */
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.reason == HG_DECISION_REASON_STRICT_DEFAULT_DENY);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    /* A route miss remains REVIEW in BALANCED and BLOCK in STRICT. */
+    inspection = hg_empty_inspection();
+    request = hg_base_request(&inspection);
+    request.path = "/not-in-the-reviewed-route-table";
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.reason == HG_DECISION_REASON_ROUTE_NOT_AUTHORIZED);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    /* An inspectable, non-sensitive external request is WARN in BALANCED. */
+    request = hg_base_request(&inspection);
+    request.host = "cdn.example";
+    request.path = "/asset";
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, NULL, 0u);
+    CHECK(result.decision == HG_POLICY_WARN);
+    CHECK(result.reason == HG_DECISION_REASON_UNVERIFIED_DESTINATION);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+
+    /* Unauthorized writes to an exact route are blocked in BALANCED. */
+    request = hg_base_request(&inspection);
+    request.method = "POST";
+    rule = hg_read_rule(0u);
+    rule.method = "POST";
+    rule.path = "/__himayati_decision_test__/write";
+    request.path = rule.path;
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.reason == HG_DECISION_REASON_WRITE_NOT_AUTHORIZED);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    /* Personal identifier on an external write is treated as high-risk. */
+    inspection = hg_empty_inspection();
+    inspection.body = (const unsigned char *)personal_canary;
+    inspection.body_length = strlen(personal_canary);
+    inspection.body_kind = HG_INSPECTOR_BODY_JSON;
+    request = hg_base_request(&inspection);
+    request.host = "collector.example";
+    request.method = "POST";
+    request.path = "/collect";
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, NULL, 0u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.risk == HG_POLICY_RISK_HIGH);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    /* Unsupported binary data remains REVIEW in BALANCED. */
+    inspection = hg_empty_inspection();
+    inspection.body = binary_body;
+    inspection.body_length = sizeof(binary_body);
+    inspection.body_kind = HG_INSPECTOR_BODY_OTHER;
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.reason == HG_DECISION_REASON_UNINSPECTABLE_REQUEST);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+
+    /* Emergency controls override Shadow and ordinary policy outcomes. */
+    inspection = hg_empty_inspection();
+    request = hg_base_request(&inspection);
+    request.panic_mode = 1;
+    result = hg_evaluate(HG_DECISION_MODE_SHADOW, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.reason == HG_DECISION_REASON_PANIC_LOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    request.panic_mode = 0;
+    request.quarantined_host = 1;
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.reason == HG_DECISION_REASON_QUARANTINED_HOST);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    /* Invalid API inputs fail closed; no raw Canary value is returned. */
+    result = HGDecisionEngineEvaluate(NULL);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.reason == HG_DECISION_REASON_INVALID_INPUT);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+    CHECK(sizeof(result) < sizeof(json_canary));
+    CHECK(HGDecisionModeName(HG_DECISION_MODE_SHADOW)[0] == 'S');
+    CHECK(strcmp(HGDecisionActionName(HG_DECISION_ACTION_BLOCK), "block") == 0);
+
+    printf("Unified decision engine tests: %u checks passed\n", g_checks);
+    return 0;
+}
