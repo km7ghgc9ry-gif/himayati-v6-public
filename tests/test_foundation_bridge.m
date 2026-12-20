@@ -340,7 +340,7 @@ int HGRunFoundationBridgeTests(unsigned int *tests_run,
     return gFailures == 0u ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
-#ifndef HG_FOUNDATION_BRIDGE_IOS_SIMULATOR
+#if !defined(HG_FOUNDATION_BRIDGE_EMBEDDED_TEST_RUNNER)
 int main(void) {
     unsigned int tests_run = 0u;
     unsigned int failures = 0u;

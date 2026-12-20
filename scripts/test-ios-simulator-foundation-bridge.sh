@@ -54,7 +54,7 @@ OBJECTS+=("$BUILD_DIR/objects/HimayatiFoundationBridge.o")
 
 clang -target "$TARGET" -isysroot "$SDK_PATH" \
   -fobjc-arc -Wall -Wextra -Werror -I"$ROOT" \
-  -DHG_FOUNDATION_BRIDGE_IOS_SIMULATOR \
+  -DHG_FOUNDATION_BRIDGE_EMBEDDED_TEST_RUNNER \
   -c "$ROOT/tests/test_foundation_bridge.m" \
   -o "$BUILD_DIR/objects/test_foundation_bridge.o"
 OBJECTS+=("$BUILD_DIR/objects/test_foundation_bridge.o")

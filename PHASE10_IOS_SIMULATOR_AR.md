@@ -37,3 +37,25 @@
 - لا قواعد إنتاجية جديدة؛ `config/production-routes.json` يبقى فارغاً.
 - PR #10 يبقى Draft وغير مدمج.
 - بعد نجاح هذا المسار، يبقى اختبار الجهاز الحقيقي بحساب ثانوي وحاجز التوقيع/التثبيت مستقلاً ولا يُستبدل بنتيجة Simulator.
+
+## المرحلة 11: اختبار iPhone فعلي
+
+### ما أُضيف
+
+- Workflow يبني تطبيق اختبار مستقل بمعمارية arm64 لأجهزة iPhone.
+- يعيد استخدام الدالة نفسها `HGRunFoundationBridgeTests` وحالات Foundation الـ44، دون نسخة اختبارات منفصلة.
+- يعرض التطبيق على الشاشة PASS/FAIL وعدد Assertions والإخفاقات وإصدار iOS، ويتيح نسخ التقرير.
+- ينتج IPA غير موقّع عمداً. لا توجد شهادات أو مفاتيح خاصة أو Provisioning Profile في GitHub أو في الـArtifact.
+- لا يرسل اتصالاً شبكياً، ولا يقرأ Roblox، ولا يحتوي Hooks.
+
+### التثبيت على جهاز المالك
+
+استورد ملف IPA إلى أداة توقيع موثوقة ووقّعه محلياً بشهادة المالك وملف provisioning صالح ومتوافق مع Bundle ID والجهاز. لا ترفع P12 أو كلمة مروره أو ملفات provisioning إلى هذا المستودع أو إلى GitHub Actions.
+
+في توزيع Apple Ad Hoc الرسمي، يجب أن يتضمن الملف App ID وشهادة توزيع والجهاز المسجل في حساب المطور. راجع [Apple: Ad Hoc provisioning profiles](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile) و[Apple: distributing to development devices](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices).
+
+بعد التثبيت، افتح التطبيق وصوّر الشاشة. النجاح المطلوب: PASS، و44 assertions على الأقل، و0 failures. أرسل التقرير أو لقطة الشاشة حتى نتحقق من تشغيل الاختبارات على iPhone حقيقي.
+
+### حدود النتيجة
+
+نجاح هذا الاختبار يثبت تشغيل Foundation bridge على طراز الجهاز وإصدار iOS الفعليين. لكنه لا يثبت أن Roblox يمر عبر هذا الجسر أو أن طلباته تُعترض، ولا يثبت حماية من تسريب حي. لا تفعّل أي Runtime Hook ضمن هذه المرحلة.
