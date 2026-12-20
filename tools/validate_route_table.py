@@ -150,6 +150,11 @@ def _unique_json_object(pairs):
     return result
 
 
+def _load_json_unique(source):
+    """Parse JSON and reject duplicate keys at every object depth."""
+    return json.loads(source, object_pairs_hook=_unique_json_object)
+
+
 def _verify_metadata_record(evidence, evidence_ref, route, where, errors):
     relative = evidence.get("artifact_path")
     expected = f"evidence/route-metadata/{evidence_ref}.json"
@@ -177,7 +182,7 @@ def _verify_metadata_record(evidence, evidence_ref, route, where, errors):
         errors.append(f"{where}.artifact_sha256: does not match the referenced artifact")
         return
     try:
-        artifact = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+        artifact = _load_json_unique(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
         errors.append(f"{where}.artifact_path: invalid UTF-8 JSON or duplicate object keys")
         return
@@ -408,12 +413,15 @@ def main(argv=None):
                         help="validate reviewed non-empty table; deliberately absent from CI")
     args = parser.parse_args(argv)
     try:
-        document = json.loads(args.table.read_text(encoding="utf-8"))
+        document = _load_json_unique(args.table.read_text(encoding="utf-8"))
     except OSError as exc:
         print(f"FAIL: cannot read table: {exc}", file=sys.stderr)
         return 1
     except json.JSONDecodeError as exc:
         print(f"FAIL: invalid JSON at {exc.lineno}:{exc.colno}: {exc.msg}", file=sys.stderr)
+        return 1
+    except ValueError as exc:
+        print(f"FAIL: invalid JSON: {exc}", file=sys.stderr)
         return 1
 
     errors = validate(document, args.allow_reviewed_routes)
