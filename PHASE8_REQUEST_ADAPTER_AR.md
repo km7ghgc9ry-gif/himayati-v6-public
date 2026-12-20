@@ -64,5 +64,13 @@
 - Apple URLRequest httpBodyStream: https://developer.apple.com/documentation/foundation/urlrequest/httpbodystream
 - RFC 9110 HTTP field names: https://www.rfc-editor.org/rfc/rfc9110.html
 
+## نتيجة CI والإصلاح
+
+- التشغيل رقم 7 (`50576190439`) فشل أثناء ترجمة C بسبب ثلاثة محارف نهاية سطر مكتوبة كـ`'\\\\0'` بدلاً من `'\\0'` في مقارنة مخطط HTTPS داخل `HimayatiRequestAdapter.c`.
+- تم تصحيح المحارف الثلاثة إلى إنهاء C الصحيح `'\\0'`.
+- أضيف تشغيل تلقائي عند push إلى `dev/phase8-request-adapter` فقط، مع بقاء التشغيل اليدوي متاحاً.
+- التشغيل رقم 8 (`50576400829`) نجح: **309/309 اختباراً** (`Ran 309 tests ... OK`)، بما يشمل ترجمة Adapter + Inspector + Shadow + Endpoint + Host واختبارات التكامل الـ38.
+- نتيجة CI تثبت نجاح مجموعة الاختبارات على GitHub runner، ولا تثبت تشغيل الكود داخل Roblox أو iOS.
+
 ## قرار المرحلة
 هذا Adapter تكاملي على مستوى C فقط. يجب تشغيل GitHub Actions الكامل على هذا الفرع. بعد نجاح CI، يمكن بناء Foundation bridge منفصلة مع اختبارات Simulator، ثم Shadow device test بحساب ثانوي. لا يصح وصف الفرع بأنه حماية حية داخل Roblox.
