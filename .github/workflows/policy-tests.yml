@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev/phase8-request-adapter
+      - dev/phase9-foundation-bridge
     paths:
       - '.github/workflows/policy-tests.yml'
       - 'Himayati*.c'
