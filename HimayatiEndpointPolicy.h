@@ -60,7 +60,9 @@ typedef struct {
     const char *host;
     const char *method;
     const char *path;
+    /* Confirmed findings only. Uncertain flags must never authorize a route. */
     unsigned int observed_data_flags;
+    unsigned int uncertain_data_flags;
     int body_inspection_complete;
     int panic_mode;
     int quarantined_host;
