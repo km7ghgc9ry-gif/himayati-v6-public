@@ -18,7 +18,7 @@
         "scheme": { "const": "https" },
         "host": { "type": "string", "maxLength": 253 },
         "method": { "enum": ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"] },
-        "path": { "type": "string", "maxLength": 2048 },
+        "path": { "type": "string", "maxLength": 2048, "description": "Static exact path only; no query values, opaque tokens, personal identifiers, or dynamic path segments." },
         "query_present": { "type": "boolean" }
       }
     },

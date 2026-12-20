@@ -18,7 +18,7 @@
           "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{2,31}$" },
           "host": { "type": "string", "maxLength": 253 },
           "method": { "enum": ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"] },
-          "path": { "type": "string", "minLength": 1, "maxLength": 2048 },
+          "path": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Static exact path only. Validator rejects opaque, token-like, personal-identifier, and dynamic-looking segments." },
           "purpose": { "type": "string", "minLength": 1, "maxLength": 128 },
           "evidence_ref": { "type": "string", "pattern": "^EVD-[A-Z0-9][A-Z0-9_-]{2,31}$" },
           "allowed_data": {

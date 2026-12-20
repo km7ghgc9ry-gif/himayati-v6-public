@@ -158,6 +158,61 @@ class RouteTableTests(unittest.TestCase):
                 route["path"] = path
                 self.assertTrue(validate(self.doc([route]), True))
 
+
+    def test_email_and_user_identity_in_path_are_rejected(self):
+        for path in ("/profile/user@example.com", "/users/alice@example.org/settings"):
+            with self.subTest(path=path):
+                route = self.route()
+                route["path"] = path
+                errors = validate(self.doc([route]), True)
+                self.assertTrue(any("personal identifier" in e for e in errors))
+
+    def test_jwt_and_secret_like_path_segments_are_rejected(self):
+        paths = (
+            "/auth/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.signaturepart123",
+            "/auth/token-AbCdEf0123456789012345678901",
+            "/auth/Bearer_abcdef0123456789abcdef",
+            "/auth/ghp_abcdefghijklmnopqrstuvwxyz123456",
+        )
+        for path in paths:
+            with self.subTest(path=path):
+                route = self.route()
+                route["path"] = path
+                errors = validate(self.doc([route]), True)
+                self.assertTrue(any("personal identifier" in e for e in errors))
+
+    def test_long_opaque_alphabetic_path_segment_is_rejected(self):
+        route = self.route()
+        route["path"] = "/users/abcdefghijklmnopqrstuvwxABCDEFGH"
+        errors = validate(self.doc([route]), True)
+        self.assertTrue(any("personal identifier" in e for e in errors))
+
+    def test_normal_static_path_segments_remain_allowed(self):
+        for path in ("/notifications/preferences", "/api/v1/users/me",
+                     "/marketplace/catalog-info", "/account/settings"):
+            with self.subTest(path=path):
+                route = self.route()
+                route["path"] = path
+                self.assertEqual(validate(self.doc([route]), True), [])
+
+    def test_evidence_url_query_and_fragment_are_rejected(self):
+        for suffix in ("?token=secretvalue123", "#access-token"):
+            with self.subTest(suffix=suffix):
+                route = self.route()
+                route["evidence"]["url"] += suffix
+                errors = validate(self.doc([route]), True)
+                self.assertTrue(any("query strings and fragments" in e for e in errors))
+
+    def test_free_text_metadata_rejects_emails_and_secret_assignments(self):
+        route = self.route()
+        route["purpose"] = "support account alice@example.com"
+        errors = validate(self.doc([route]), True)
+        self.assertTrue(any("purpose: possible personal data" in e for e in errors))
+        route = self.route()
+        route["evidence"]["review"]["rationale"] = "token=AbCdEf0123456789"
+        errors = validate(self.doc([route]), True)
+        self.assertTrue(any("rationale: possible personal data" in e for e in errors))
+
     def test_dynamic_looking_path_segments_are_rejected(self):
         for path in ("/users/12345678/profile",
                      "/assets/550e8400-e29b-41d4-a716-446655440000",
@@ -230,6 +285,31 @@ class RouteTableTests(unittest.TestCase):
             {"cookie_values_removed": False}
         ))
         self.assertTrue(any("every value-removal assertion must be true" in e for e in errors))
+
+
+    def test_capture_duplicate_json_keys_are_rejected(self):
+        route = self.route()
+        artifact = self.capture(route)
+        raw = json.dumps(artifact, sort_keys=True, separators=(",", ":"))
+        safe_path = '"path":"/__fixture__/read"'
+        self.assertIn(safe_path, raw)
+        raw = raw.replace(
+            safe_path,
+            '"path":"/profile/user@example.com","path":"/__fixture__/read"',
+            1
+        ).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_dir = Path(directory)
+            (evidence_dir / f"{route['evidence_ref']}.json").write_bytes(raw)
+            route["evidence"].update({
+                "kind": "verified_capture",
+                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-captures/{route['evidence_ref']}.json",
+                "artifact_sha256": hashlib.sha256(raw).hexdigest(),
+                "artifact_path": f"evidence/route-captures/{route['evidence_ref']}.json"
+            })
+            with patch.object(validator, "EVIDENCE_DIR", evidence_dir), patch.object(validator, "ROOT", evidence_dir):
+                errors = validate(self.doc([route]), allow_reviewed_routes=True)
+        self.assertTrue(any("duplicate object keys" in e for e in errors))
 
     def test_capture_cannot_contain_raw_header_values_or_body_fields(self):
         errors = self.validate_with_capture(mutate_artifact=lambda item: item.update(

@@ -30,6 +30,14 @@ HEADER_NAME_RE = re.compile(r"^[!#$&'*+.^_|~0-9a-z-]+$")
 DYNAMIC_SEGMENT_RE = re.compile(
     r"^(?:[0-9]{6,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|(?=.{24,}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9_-]+)$"
 )
+EMAIL_RE = re.compile(r"(?i)(?:^|[^A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:$|[^A-Z0-9.-])")
+JWT_RE = re.compile(r"(?i)^eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$")
+SECRET_VALUE_RE = re.compile(
+    r"(?i)(?:bearer[ _-]+[A-Za-z0-9._~-]{12,}|"
+    r"(?:token|secret|password|cookie|session|authorization|api[_-]?key)[_:= -]+[A-Za-z0-9._~-]{8,}|"
+    r"(?:gh[pousr]_|xox[baprs]-)[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16})"
+)
+SAFE_OPAQUE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]{32,}$")
 CAPTURE_ROOT_KEYS = {"schema_version", "evidence_ref", "captured_at", "capture_method", "request", "observed", "redaction"}
 CAPTURE_REQUEST_KEYS = {"scheme", "host", "method", "path", "query_present"}
 CAPTURE_OBSERVED_KEYS = {"header_names", "body_kind"}
@@ -84,6 +92,21 @@ def _supported_hosts():
     return hosts
 
 
+def _sensitive_path_segment(segment):
+    if not segment:
+        return False
+    if "@" in segment or EMAIL_RE.search(segment):
+        return True
+    if JWT_RE.fullmatch(segment) or SECRET_VALUE_RE.search(segment):
+        return True
+    if DYNAMIC_SEGMENT_RE.fullmatch(segment):
+        return True
+    # Long opaque values are unsafe even when they contain letters only.
+    if SAFE_OPAQUE_SEGMENT_RE.fullmatch(segment):
+        return True
+    return False
+
+
 def _valid_exact_path(path, where, errors):
     if not _text(path, where, 2048, errors):
         return False
@@ -97,10 +120,19 @@ def _valid_exact_path(path, where, errors):
     if bad:
         errors.append(f"{where}: unsafe or ambiguous exact path")
         return False
-    if any(DYNAMIC_SEGMENT_RE.fullmatch(segment) for segment in path.split("/")[1:] if segment):
-        errors.append(f"{where}: dynamic-looking path segment is unsupported by exact-path policy")
+    if any(_sensitive_path_segment(segment) for segment in path.split("/")[1:] if segment):
+        errors.append(f"{where}: possible personal identifier, token, or dynamic path segment")
         return False
     return True
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
 
 
 def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
@@ -130,9 +162,9 @@ def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
         errors.append(f"{where}.artifact_sha256: does not match the referenced artifact")
         return
     try:
-        artifact = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        errors.append(f"{where}.artifact_path: artifact must be valid UTF-8 JSON")
+        artifact = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        errors.append(f"{where}.artifact_path: invalid UTF-8 JSON or duplicate object keys")
         return
 
     if not isinstance(artifact, dict) or set(artifact) != CAPTURE_ROOT_KEYS:
@@ -205,10 +237,14 @@ def _evidence(value, where, route, errors):
             parsed = urlsplit(url)
             if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
                 errors.append(f"{where}.url: HTTPS URL required; embedded credentials forbidden")
+            if parsed.query or parsed.fragment:
+                errors.append(f"{where}.url: query strings and fragments are not accepted in evidence URLs")
         except ValueError:
             errors.append(f"{where}.url: malformed URL")
 
     _text(value["title"], f"{where}.title", 160, errors)
+    if isinstance(value["title"], str) and (EMAIL_RE.search(value["title"]) or SECRET_VALUE_RE.search(value["title"])):
+        errors.append(f"{where}.title: possible personal data or secret value")
     _date(value["retrieved_at"], f"{where}.retrieved_at", errors)
 
     supports = value["supports"]
@@ -297,6 +333,8 @@ def validate(document, allow_reviewed_routes=False):
         _valid_exact_path(path, f"{where}.path", errors)
 
         _text(route["purpose"], f"{where}.purpose", 128, errors)
+        if isinstance(route["purpose"], str) and (EMAIL_RE.search(route["purpose"]) or SECRET_VALUE_RE.search(route["purpose"])):
+            errors.append(f"{where}.purpose: possible personal data or secret value")
         ref = route["evidence_ref"]
         if not _text(ref, f"{where}.evidence_ref", 128, errors) or not EVIDENCE_RE.fullmatch(ref):
             errors.append(f"{where}.evidence_ref: expected EVD- identifier")
