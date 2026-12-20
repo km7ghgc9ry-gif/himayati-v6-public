@@ -158,3 +158,20 @@ Commit: 6aac605da6ce96ed1b1d6d92fca23ba837810c573.
 - Foundation [50583474895](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474895): **31 assertions، 0 failures**.
 
 هذه اختبارات وحدة وربط على GitHub runners، وليست اختباراً داخل iPhone أو Roblox.
+
+
+## Opaque encoded JSON values — 2026-12-20
+
+أُضيفت حالة HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE إلى عقد Inspector. المحلل يتعرف على Base64-shaped وJWT-shaped JSON string values ضمن حدود شكلية فقط. لا ينفذ Base64 decode ولا يحتفظ بالنص.
+
+- تضاف Credentials + Personal Identifiers إلى uncertain_data_flags، ولا تتحول إلى finding مؤكدة لمجرد شكل القيمة.
+- detected_data_flags تبقى منفصلة عن الاتحاد المحافظ effective_data_flags.
+- BALANCED يراجع الطلب غير القابل للفحص؛ STRICT يحظره؛ SHADOW يعرض القرار المتوقع دون منع الطلب العادي.
+- اختبار C يغطي SHADOW/BALANCED/STRICT، واختبارات Python تغطي root/nested Base64 وJWT والإنذار الكاذب لقيمة بشرية طويلة.
+- المخرجات تبقى Metadata/Enums/Flags فقط.
+
+نتائج CI على 1aedb8b33ac599295b92ad0699dc779893774515:
+- Policy: **408 Python + 119 C checks**، نجاح.
+- Foundation: **31/31**، نجاح.
+
+هذه لا تثبت فك التعمية أو كشف كل أشكال Base64 أو التشفير أو ضغط الجسم، ولا تثبت Runtime interception على Roblox/iPhone.

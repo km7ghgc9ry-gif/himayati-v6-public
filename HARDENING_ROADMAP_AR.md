@@ -152,3 +152,14 @@ GitHub Ruleset `Himayati-main-protection` (ID `30023815`) تم التحقق من
 - BALANCED/STRICT ينتجان BLOCK لهذه الأنماط؛ SHADOW يسجل التوقع ويمرر الطلب الاعتيادي.
 - لا يمثل ذلك كشفاً شاملاً لخدمات Webhook أو مسارات الشبكة؛ لا Runtime integration ولا iPhone/Roblox validation.
 - CI على Commit 15b508a499d844d49321f25b45acbdff5f3fddc9: Policy 357 Python + 107 C checks؛ Foundation 31/31.
+
+
+## Opaque encoded JSON Canary — 2026-12-20
+
+- أُغلقت حالة JSON string ذات شكل Base64/JWT كانت تُعتبر مكتملة بلا فحص المحتوى الداخلي.
+- Inspector لا يفك الحمولة ولا يحتفظ بها؛ يضع Credentials/Personal Identifiers ضمن uncertainty ويعيد opaque-encoded-value.
+- BALANCED يراجع، STRICT يحظر، وSHADOW يستمر بتمرير الطلبات العادية.
+- أضفنا اختبارات root/nested Base64 وJWT ونص بشري طويل لمنع false positives.
+- آخر رأس: 1aedb8b33ac599295b92ad0699dc779893774515.
+- Policy: **408 Python + 119 C checks**، Foundation: **31/31**، كلها ناجحة.
+- هذا لا يحلل gzip/multipart/protobuf ولا يثبت تغطية Roblox runtime؛ جدول Production ما زال فارغاً، وV6.1 لم تتغير.

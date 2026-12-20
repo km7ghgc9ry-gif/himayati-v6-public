@@ -38,7 +38,7 @@ HGRequestInspectorResult يحتوي فقط data_flags وreason وinspection_comp
 - tests/test_request_inspector.py
 - PHASE7_REQUEST_INSPECTOR_AR.md
 
-يحتوي ملف الاختبارات على 47 اختباراً لتصنيف الرؤوس وQuery وJSON وForm، وحالات الترميز، والبيانات غير المكتملة، وحدود الحجم والعمق، وعدم إظهار القيم الحساسة في المخرجات.
+يحتوي ملف الاختبارات الحالي على 56 اختباراً لتصنيف الرؤوس وQuery وJSON وForm، وحالات الترميز، والبيانات غير المكتملة، وحدود الحجم والعمق، وعدم إظهار القيم الحساسة في المخرجات.
 
 ### نتيجة GitHub Actions
 
@@ -71,3 +71,21 @@ HGRequestInspectorResult يحتوي فقط data_flags وreason وinspection_comp
 ## قرار المرحلة
 
 هذا فاحص تصنيف مستقل، وليس DLP كاملاً أو فاحصاً لكل تنسيق. يجب تشغيل كامل GitHub Actions لهذه المرحلة، ثم إنشاء Adapter اختباري يربط نتيجة الفاحص بسياسة Endpoint في وضع Shadow دون تسجيل المحتوى.
+
+
+## تحديث Opaque JSON values — 2026-12-20
+
+عالجنا حالة JSON string ذات شكل Base64/JWT كانت تمر من المحلل كمحتوى JSON مكتمل رغم أن المحلل لا يفك هذه القيم ولا يفحص محتواها الداخلي.
+
+- يراقب المحلل شكل قيم JSON النصية فقط، دون نسخها أو فك ترميزها.
+- Base64-shaped values تُعامل كغير قابلة للفحص إذا تجاوزت حد الطول مع علامة ترميز واضحة، أو بلغت 32 محرفاً متوافقاً مع Base64؛ وقيم JWT ذات ثلاثة مقاطع واضحة تُعامل بالطريقة نفسها.
+- يعيد الفاحص opaque-encoded-value ويميز Credentials + Personal Identifiers كـuncertain، لا كاكتشاف مؤكد.
+- لا تُفك القيم ولا تُحفظ ولا تظهر في نتيجة الفاحص.
+- BALANCED: REVIEW / PASS_THROUGH. STRICT: BLOCK. SHADOW: يبقى مروراً رصدياً.
+- أُضيف اختبار مضاد للإنذار الكاذب لقيمة Canary بشرية طويلة تحتوي underscores كي لا تُصنّف وحدها Base64.
+
+آخر CI على Commit 1aedb8b33ac599295b92ad0699dc779893774515:
+- Policy [50587335875](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50587335875): **408 Python tests + 119 C DecisionEngine checks**، نجاح.
+- Foundation [50587335848](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50587335848): **31 assertions، 0 failures**.
+
+الحدود: هذا كشف شكلي وليس Base64 decoder أو DLP. القيم القصيرة أو التي لا تطابق الشكل المرصود أو الترميزات الأخرى قد تفلت. multipart/gzip/protobuf/MessagePack/CBOR وStreams تبقى غير مكتملة وغير آمنة لقرار ALLOW. ولا يثبت هذا تغطية Runtime أو حركة Roblox الفعلية.
