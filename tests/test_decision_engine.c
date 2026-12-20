@@ -246,6 +246,45 @@ int main(void) {
     CHECK(result.global_policy_reason == HG_POLICY_REASON_PERSONAL_IDENTIFIER_WRITE);
     CHECK(result.action == HG_DECISION_ACTION_BLOCK);
 
+    /*
+     * A confirmed Cookie header remains a confirmed finding when the body
+     * stream is incomplete. An unauthorized route is BLOCK; a route explicitly
+     * allowing that header remains REVIEW because the unseen body is unresolved.
+     */
+    inspection = hg_empty_inspection();
+    inspection.header_names = cookie_header;
+    inspection.header_count = 1u;
+    inspection.body_kind = HG_INSPECTOR_BODY_FORM_URLENCODED;
+    inspection.body_capture_complete = 0;
+    inspection.body_streamed = 1;
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.detected_data_flags == (HG_ENDPOINT_DATA_CREDENTIALS |
+                                          HG_ENDPOINT_DATA_SENSITIVE_HEADERS));
+    CHECK(result.header_data_flags == (HG_ENDPOINT_DATA_CREDENTIALS |
+                                       HG_ENDPOINT_DATA_SENSITIVE_HEADERS));
+    CHECK(result.query_data_flags == 0u);
+    CHECK(result.body_data_flags == 0u);
+    CHECK(result.uncertain_data_flags != 0u);
+    CHECK(result.endpoint_reason == HG_ENDPOINT_REASON_DATA_NOT_AUTHORIZED);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
+    rule = hg_read_rule(HG_ENDPOINT_DATA_CREDENTIALS |
+                        HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
+    result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+    CHECK(result.detected_data_flags == (HG_ENDPOINT_DATA_CREDENTIALS |
+                                          HG_ENDPOINT_DATA_SENSITIVE_HEADERS));
+    CHECK(result.endpoint_reason == HG_ENDPOINT_REASON_UNINSPECTABLE_BODY);
+    CHECK(result.matched_rule_index == 0);
+    CHECK(result.decision == HG_POLICY_REVIEW);
+    CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+
+    result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+    CHECK(result.decision == HG_POLICY_BLOCK);
+    CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+
     /* Unsupported binary data remains REVIEW in BALANCED. */
     inspection = hg_empty_inspection();
     inspection.body = binary_body;
