@@ -83,3 +83,36 @@
 ## قرار المرحلة
 
 Foundation Bridge منفذة كـObjective-C module مستقل. لا يجوز دمجها أو ربطها داخل Roblox قبل نجاح CI الأصلي على macOS، ومراجعة API/ABI، ثم اختبار Simulator منفصل، ثم Shadow device test بحساب ثانوي. هذه المرحلة لا تدعي حماية حية.
+## تحديث تصنيف MIME وContent-Encoding — 2026-12-20
+
+حدّثنا `HGBodyKindForRequest` داخل Foundation bridge ليقرأ قيم `Content-Type` و`Content-Encoding` مؤقتاً لغرض التصنيف فقط:
+
+| Metadata من NSURLRequest | Body kind | النتيجة |
+|---|---|---|
+| `multipart/*` | MULTIPART | unsupported-multipart |
+| أي Content-Encoding غير فارغ وغير identity، بما فيه gzip أو encoding مجهول | COMPRESSED | unsupported-content-encoding |
+| application/octet-stream / protobuf / CBOR / MessagePack / image / audio / video | BINARY | unsupported-binary-format |
+| application/json أو +json | JSON | محلل JSON الحالي |
+| application/x-www-form-urlencoded | FORM_URLENCODED | محلل Form الحالي |
+| نوع آخر غير معروف | OTHER | unsupported-body-kind |
+| HTTPBodyStream | OTHER + streamed flag | streamed-body، دون فتح Stream |
+
+لا يتم حفظ أو تمرير قيمة Content-Type أو Content-Encoding إلى C Inspector أو نتيجة القرار، ولا يتم حفظ multipart boundary. لا توجد إزالة ضغط أو محلل Multipart حتى الآن. `identity` يُعامل كعدم وجود تحويل كي لا يسبب رفضاً زائفاً؛ وهو قيمة محجوزة وفق HTTP semantics ولا ينبغي إرسالها كـContent-Encoding.
+
+### اختبارات الجسر
+
+أضيفت حالات Foundation على macOS:
+- multipart/form-data مع boundary.
+- gzip فوق JSON.
+- Content-Encoding مجهول.
+- identity لا يفسد تحليل JSON.
+- application/octet-stream يصنف Binary.
+- media type مجهول يبقى generic unsupported.
+
+نتائج CI على الرأس b0c2045fde8072ae2176ab349914e8942ac0375b:
+- Policy [50587972525](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50587972525): **412 Python tests + 144 unified C DecisionEngine checks**، نجاح؛ جدول Production = 0 routes.
+- Foundation [50587972544](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50587972544): **44 assertions، 0 failures**.
+
+### حدود الثقة
+
+هذا اختبار Foundation helper على macOS، وليس Hookاً حياً. الجسر نفسه لا يزال غير مربوط بـTweak.xm أو Roblox runtime؛ ولم نثبت بعد أن كل طلبات Roblox تمر عبر URLRequest/Foundation helper. كما لا يثبت الاختبار فك gzip أو تحليل multipart، بل يثبت فقط أن هذه الأنواع لا تُعامل كـJSON/Form مفحوصة ولا تحصل على ALLOW.
