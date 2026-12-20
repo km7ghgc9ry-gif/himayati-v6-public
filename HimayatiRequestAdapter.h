@@ -65,7 +65,13 @@ typedef struct {
 typedef struct {
     HGRequestAdapterReason adapter_reason;
     HGInspectorReason inspector_reason;
+    /* Aggregate confirmed plus conservative flags for audit/diagnostics. */
     unsigned int data_flags;
+    unsigned int detected_data_flags;
+    unsigned int uncertain_data_flags;
+    unsigned int header_data_flags;
+    unsigned int query_data_flags;
+    unsigned int body_data_flags;
     int inspection_complete;
     HGShadowResult shadow;
 } HGRequestAdapterResult;
