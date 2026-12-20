@@ -159,3 +159,12 @@ GitHub API يعرض `protected=false` للفرع `main` ولا توجد required
 - [ ] اختبار توقيع وتثبيت عينة على iPhone.
 - [ ] تقييم تغطية Roblox الفعلية عبر WebKit/URLSession.
 - [ ] تفعيل حماية `main` عبر إعدادات GitHub.
+
+
+## تحقق إضافي بعد توحيد Hardening — 2026-12-20
+
+- أُنشئ `stable/v6.1-build-13` عند commit البناء الأصلي.
+- أُنشئ `hardening` كفرع موحد.
+- اختبارات فرع Hardening: Linux `318/318` ناجحة وFoundation macOS `31/31` assertions ناجحة.
+- اختبار entitlement الجديد يستخدم Plist fixtures اصطناعية، ولا يثبت الصلاحية في حساب Apple الحقيقي.
+- `main` ما زال `protected=false` حسب GitHub API؛ حماية الفرع لا تزال عائقاً إدارياً.
