@@ -119,6 +119,11 @@ class AdapterResult(ctypes.Structure):
         ("adapter_reason", ctypes.c_int),
         ("inspector_reason", ctypes.c_int),
         ("data_flags", ctypes.c_uint),
+        ("detected_data_flags", ctypes.c_uint),
+        ("uncertain_data_flags", ctypes.c_uint),
+        ("header_data_flags", ctypes.c_uint),
+        ("query_data_flags", ctypes.c_uint),
+        ("body_data_flags", ctypes.c_uint),
         ("inspection_complete", ctypes.c_int),
         ("shadow", ShadowResult),
     ]
@@ -408,6 +413,37 @@ class RequestAdapterTests(unittest.TestCase):
         self.assertEqual(result.inspection_complete, 0)
         self.assert_review_passthrough(result)
 
+    def test_confirmed_cookie_header_survives_streamed_body(self):
+        result, _, _ = self.evaluate(
+            headers=["Cookie"],
+            body="",
+            body_kind=BODY_FORM,
+            body_complete=0,
+            streamed=1
+        )
+        self.assertEqual(result.detected_data_flags, DATA_CREDENTIALS | DATA_HEADERS)
+        self.assertEqual(result.header_data_flags, DATA_CREDENTIALS | DATA_HEADERS)
+        self.assertEqual(result.query_data_flags, 0)
+        self.assertEqual(result.body_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, DATA_CREDENTIALS | DATA_PERSONAL)
+        self.assertEqual(result.shadow.policy_reason, ENDPOINT_REASON_DATA_NOT_AUTHORIZED)
+        self.assert_review_passthrough(result)
+
+    def test_route_can_authorize_confirmed_header_but_incomplete_body_stays_review(self):
+        rule = self.make_rule(allowed_data_flags=DATA_CREDENTIALS | DATA_HEADERS)
+        result, _, _ = self.evaluate(
+            rules=[rule],
+            headers=["Cookie"],
+            body="",
+            body_kind=BODY_FORM,
+            body_complete=0,
+            streamed=1
+        )
+        self.assertEqual(result.detected_data_flags, DATA_CREDENTIALS | DATA_HEADERS)
+        self.assertEqual(result.shadow.policy_reason, ENDPOINT_REASON_UNINSPECTABLE_BODY)
+        self.assertEqual(result.shadow.matched_rule_index, 0)
+        self.assert_review_passthrough(result)
+
     def test_partial_body_capture_is_reviewed(self):
         result, _, _ = self.evaluate(
             body="page=1",
@@ -483,6 +519,8 @@ class RequestAdapterTests(unittest.TestCase):
     def test_result_contains_only_metadata_and_enum_fields(self):
         self.assertEqual([name for name, _ in AdapterResult._fields_],
                          ["adapter_reason", "inspector_reason", "data_flags",
+                          "detected_data_flags", "uncertain_data_flags",
+                          "header_data_flags", "query_data_flags", "body_data_flags",
                           "inspection_complete", "shadow"])
         self.assertEqual([name for name, _ in ShadowResult._fields_],
                          ["policy_decision", "policy_reason", "event",
