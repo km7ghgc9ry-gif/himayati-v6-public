@@ -86,6 +86,12 @@ cat > "$APP_DIR/Info.plist" <<'PLIST'
     <string>HimayatiFoundationBridgeTests</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>iPhoneSimulator</string>
+    </array>
+    <key>UILaunchScreen</key>
+    <dict/>
     <key>CFBundleShortVersionString</key>
     <string>1.0</string>
     <key>CFBundleVersion</key>
@@ -158,3 +164,6 @@ cat "$RESULT_FILE"
 grep -qx 'status=PASS' "$RESULT_FILE"
 grep -Eq '^tests=[1-9][0-9]*$' "$RESULT_FILE"
 grep -qx 'failures=0' "$RESULT_FILE"
+TESTS_RUN="$(sed -n 's/^tests=//p' "$RESULT_FILE")"
+[[ "$TESTS_RUN" =~ ^[0-9]+$ ]]
+(( TESTS_RUN >= 44 ))

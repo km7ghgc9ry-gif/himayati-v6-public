@@ -346,7 +346,7 @@ int main(void) {
     unsigned int failures = 0u;
     int status = HGRunFoundationBridgeTests(&tests_run, &failures);
 
-    printf("Foundation bridge tests: %u, failures: %u\\n",
+    printf("Foundation bridge tests: %u, failures: %u\n",
            tests_run, failures);
     return status;
 }

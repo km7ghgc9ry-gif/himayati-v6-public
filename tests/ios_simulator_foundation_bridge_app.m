@@ -30,7 +30,7 @@ int HGRunFoundationBridgeTests(unsigned int *tests_run,
     }
 
     NSString *result = [NSString stringWithFormat:
-        @"status=%@\\ntests=%u\\nfailures=%u\\n",
+        @"status=%@\ntests=%u\nfailures=%u\n",
         exitCode == 0 ? @"PASS" : @"FAIL",
         testsRun,
         failures];
