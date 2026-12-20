@@ -1,9 +1,11 @@
 import copy
 import hashlib
+import io
 import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -110,9 +112,29 @@ class RouteTableTests(unittest.TestCase):
                 return validate(self.doc([route]), allow_reviewed_routes=True)
 
     def test_checked_in_production_table_is_empty_and_valid(self):
-        table = json.loads((ROOT / "config/production-routes.json").read_text())
+        table = validator._load_json_unique((ROOT / "config/production-routes.json").read_text())
         self.assertEqual(validate(table), [])
         self.assertEqual(table["routes"], [])
+
+    def test_cli_rejects_duplicate_route_table_keys_before_last_value_can_hide_data(self):
+        fixtures = (
+            # A permissive JSON parser would keep the final empty array and hide the route.
+            '{"schema_version":1,"routes":[{}],"routes":[]}',
+            # Duplicate keys are rejected inside nested route objects as well.
+            '{"schema_version":1,"routes":[{"id":"bad","id":"RTE-TEST-READ"}]}',
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            table_path = Path(directory) / "routes.json"
+            for raw in fixtures:
+                with self.subTest(raw=raw):
+                    table_path.write_text(raw, encoding="utf-8")
+                    error_output = io.StringIO()
+                    with redirect_stderr(error_output):
+                        result = validator.main(
+                            ["--allow-reviewed-routes", str(table_path)]
+                        )
+                    self.assertEqual(result, 1)
+                    self.assertIn("duplicate JSON object key", error_output.getvalue())
 
     def test_schema_is_valid_json_and_capped_at_c_limit(self):
         schema = json.loads((ROOT / "config/production-routes.schema.json").read_text())
