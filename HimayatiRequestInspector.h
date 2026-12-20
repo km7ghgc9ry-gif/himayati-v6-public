@@ -62,7 +62,18 @@ typedef struct {
  * Forward data_flags to HGEndpointInput.observed_data_flags and
  * inspection_complete to HGEndpointInput.body_inspection_complete. */
 typedef struct {
+    /* Union of confirmed findings and conservative uncertainty flags. */
     unsigned int data_flags;
+
+    /* Confirmed findings, retained even when a different source is incomplete. */
+    unsigned int detected_data_flags;
+    unsigned int header_data_flags;
+    unsigned int query_data_flags;
+    unsigned int body_data_flags;
+
+    /* Conservative flags caused by incomplete or ambiguous inspection. */
+    unsigned int uncertain_data_flags;
+
     HGInspectorReason reason;
     int inspection_complete;
 } HGRequestInspectorResult;
