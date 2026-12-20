@@ -142,8 +142,9 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
         if (adapter_reason == HG_ADAPTER_REASON_OK) {
             adapter_reason = HG_ADAPTER_REASON_INSPECTION_INCOMPLETE;
         }
+        /* Keep the inspector's source-specific uncertainty; the aggregate
+         * flags below remain conservative for legacy diagnostics. */
         flags |= HG_ADAPTER_ALL_SENSITIVE_FLAGS;
-        uncertain_flags |= HG_ADAPTER_ALL_SENSITIVE_FLAGS;
     }
 
     if (!metadata_valid) {
