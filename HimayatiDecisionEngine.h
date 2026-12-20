@@ -65,6 +65,10 @@ typedef struct {
     HGDecisionReason reason;
     HGDecisionAction action;
 
+    HGPolicyDecision global_policy_decision;
+    HGPolicyReason global_policy_reason;
+    HGPolicyRisk global_policy_risk;
+
     HGEndpointDecision endpoint_decision;
     HGEndpointReason endpoint_reason;
     HGRequestAdapterReason adapter_reason;
