@@ -35,6 +35,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3 build-essential
 
+      - name: Enforce the empty production route gate
+        run: python3 tools/validate_route_table.py config/production-routes.json
+
       - name: Compile and test the isolated C policy engine
         run: python3 -m unittest discover -s tests -v
 
