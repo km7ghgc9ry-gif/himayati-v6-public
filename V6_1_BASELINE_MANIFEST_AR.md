@@ -57,3 +57,12 @@
 3. لا تبنِ Dylib بديلة ولا تستبدل V6.1 قبل اجتياز بوابات الإصدار.
 4. صلاحية GitHub artifacts تنتهي في 2026-12-26. فرع المصدر يحفظ المصدر، لكنه لا يحفظ binary artifact؛ لذلك لا تدّع أن ملف Dylib تم أرشفته بشكل دائم من خلال إنشاء الفرع فقط.
 5. بصمة GitHub تقول إن main غير محمي حالياً (`protected=false`). يلزم تفعيل Branch Protection أو Ruleset يفرض PR ومراجعة واختبارات قبل السماح بالدمج. لم أتمكن من تغيير إعداد الحماية عبر صلاحيات GitHub المتاحة في هذه الجلسة.
+
+
+## تحقق فرع Hardening الموحد
+
+- Backup branch: `stable/v6.1-build-13` عند Commit `790042f...`.
+- Hardening branch: `hardening`.
+- GitHub Actions run #11: `318/318` اختبارات ناجحة.
+- Foundation macOS run #2: `31` assertion ناجح و`0` failures.
+- لا تزال GitHub Actions artifacts الأصلية محددة بانتهاء 2026-12-26؛ لم يتم حفظ binary artifact بشكل دائم في GitHub Release.
