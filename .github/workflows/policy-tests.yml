@@ -5,11 +5,13 @@ on:
     branches:
       - dev/phase8-request-adapter
       - dev/phase9-foundation-bridge
+      - hardening
     paths:
       - '.github/workflows/policy-tests.yml'
       - 'Himayati*.c'
       - 'Himayati*.h'
       - 'tests/**'
+      - 'tools/check_url_filter_entitlement.py'
   workflow_dispatch:
     inputs:
       confirm_tests:
