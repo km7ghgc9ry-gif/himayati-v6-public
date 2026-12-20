@@ -402,7 +402,7 @@ class RouteTableTests(unittest.TestCase):
             "artifact_path": "../outside.json"
         })
         errors = validate(self.doc([route]), True)
-        self.assertTrue(any("expected referenced capture" in e for e in errors))
+        self.assertTrue(any("expected referenced metadata record" in e for e in errors))
 
     def test_documentation_evidence_cannot_claim_local_capture_artifact(self):
         route = self.route()
