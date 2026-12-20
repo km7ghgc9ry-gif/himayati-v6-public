@@ -103,3 +103,33 @@
 - **328 Python tests**.
 - **79 unified DecisionEngine checks**.
 - **31 Foundation assertions، 0 failures**.
+
+
+## مصفوفة مصدرية الإشارات — تحديث 2026-12-20
+
+تمت إضافة حالات تثبت الفصل بين finding المؤكد والجزء غير المحسوم:
+
+| الحالة | confirmed flags | uncertain flags | BALANCED |
+|---|---|---|---|
+| Cookie Header + Body Stream | Credentials + Sensitive Header | Credentials + Personal (Body) | BLOCK إذا لم يسمح Route بالـCookie |
+| Cookie Header مصرح بها + Body Stream | Credentials + Sensitive Header | Credentials + Personal (Body) | REVIEW، مع matched route |
+| Cookie Header + Body pointer غير صالح | تبقى إشارات Header مؤكدة | Body غير محسوم | يتبع Route: BLOCK عند عدم التفويض، وإلا REVIEW |
+| Query key مُرمّز/غامض | لا finding مؤكدة من Query | Sensitive Query | REVIEW |
+| Stream بلا مؤشر حساس مؤكد | لا confirmed flags | Body uncertainty | REVIEW |
+
+### ترتيب القرار
+
+Endpoint يطابق Route أولاً، ثم يقارن كل المؤشرات المؤكدة مع allowed_data_flags. إذا وجد finding مؤكدة غير مصرّح بها، يعيد DATA_NOT_AUTHORIZED حتى لو بقي Body ناقصاً. إذا كانت المؤشرات المؤكدة مسموحاً بها لكن هناك مصدر غير محسوم، يعيد UNINSPECTABLE_BODY وmatched rule index بدلاً من ALLOW.
+
+DecisionEngine:
+- BALANCED: BLOCK للمؤشر المؤكد غير المصرح به؛ REVIEW لمصدر ناقص بعد تفويض المؤشرات المؤكدة.
+- STRICT: يحظر REVIEW أيضاً.
+- SHADOW: يعرض القرار المتوقع ويمرر الطلب الاعتيادي.
+
+### آخر CI ناجح
+
+على الرأس 6aac605da6ce96ed1b1d6d92fca23ba837810c573:
+- Policy [50582988539](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582988539): **337 Python tests + 94 C decision-engine checks**.
+- Foundation [50582988548](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582988548): **31 assertions، 0 failures**.
+
+النتائج تثبت سلوك الوحدات فقط. لا توجد production route table أو Runtime integration أو iOS/Roblox device testing، ولم تُبنَ Dylib.
