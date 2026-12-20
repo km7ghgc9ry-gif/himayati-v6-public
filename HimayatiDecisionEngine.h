@@ -77,6 +77,10 @@ typedef struct {
 
     unsigned int detected_data_flags;
     unsigned int effective_data_flags;
+    unsigned int uncertain_data_flags;
+    unsigned int header_data_flags;
+    unsigned int query_data_flags;
+    unsigned int body_data_flags;
     int inspection_complete;
     int matched_rule_index;
 } HGDecisionEngineResult;
