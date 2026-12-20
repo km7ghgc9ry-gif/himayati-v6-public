@@ -43,13 +43,15 @@ static unsigned char hg_adapter_ascii_lower(unsigned char value) {
 
 static int hg_adapter_is_https(const char *scheme) {
     static const char expected[] = "https";
-    size_t index;
+    size_t index = 0u;
     if (scheme == NULL) return 0;
-    for (index = 0u; index < sizeof(expected); index++) {
-        if (hg_adapter_ascii_lower((unsigned char)scheme[index]) !=
+    while (expected[index] != '\\0') {
+        if (scheme[index] == '\\0' ||
+            hg_adapter_ascii_lower((unsigned char)scheme[index]) !=
             (unsigned char)expected[index]) return 0;
+        index++;
     }
-    return 1;
+    return scheme[index] == '\\0';
 }
 
 HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *input,
