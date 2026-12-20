@@ -70,11 +70,11 @@
 
 ## نتائج التحقق
 
-على Commit الاختبار `7de8e733c4706895d653dc1ecb22f2d25eb9946f`:
+على رأس Hardening المصحح `970efe8d11d2ec1ec43aa00184c57b622a8f4274`:
 
-- Policy workflow [50582048487](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048487): **328 اختبار Python ناجحاً**.
-- قرار C الموحد: **77 check ناجحة** ضمن الخطوة نفسها.
-- Foundation workflow [50582048412](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048412): **31 assertions، 0 failures** على macOS.
+- Policy workflow [50582350005](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582350005): **328 اختبار Python ناجحاً**.
+- قرار C الموحد: **79 check ناجحة** ضمن الخطوة نفسها.
+- Foundation workflow [50582349984](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582349984): **31 assertions، 0 failures** على macOS.
 
 هذه فحوص وحدات وبناء للمكونات المنفصلة، وليست اختباراً على iOS أو Roblox ولا إثباتاً لمنع تسريب فعلي على الجهاز.
 
