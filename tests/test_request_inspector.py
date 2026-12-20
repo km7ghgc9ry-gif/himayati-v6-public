@@ -53,6 +53,11 @@ class InspectorInput(ctypes.Structure):
 class InspectorResult(ctypes.Structure):
     _fields_ = [
         ("data_flags", ctypes.c_uint),
+        ("detected_data_flags", ctypes.c_uint),
+        ("header_data_flags", ctypes.c_uint),
+        ("query_data_flags", ctypes.c_uint),
+        ("body_data_flags", ctypes.c_uint),
+        ("uncertain_data_flags", ctypes.c_uint),
         ("reason", ctypes.c_int),
         ("inspection_complete", ctypes.c_int),
     ]
@@ -333,8 +338,43 @@ class RequestInspectorTests(unittest.TestCase):
 
     def test_output_contains_only_flags_reason_and_completion(self):
         self.assertEqual([name for name, _ in InspectorResult._fields_],
-                         ["data_flags", "reason", "inspection_complete"])
-        self.assertEqual(ctypes.sizeof(InspectorResult), 12)
+                         ["data_flags", "detected_data_flags", "header_data_flags",
+                          "query_data_flags", "body_data_flags", "uncertain_data_flags",
+                          "reason", "inspection_complete"])
+        self.assertEqual(ctypes.sizeof(InspectorResult), 32)
+
+    def test_confirmed_header_survives_incomplete_body_stream(self):
+        result = self.inspect(
+            headers=["Cookie"], body="", body_kind=BODY_FORM,
+            body_complete=0, streamed=1
+        )
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, CREDENTIALS | SENSITIVE_HEADERS)
+        self.assertEqual(result.header_data_flags, CREDENTIALS | SENSITIVE_HEADERS)
+        self.assertEqual(result.query_data_flags, 0)
+        self.assertEqual(result.body_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+        self.assertEqual(result.data_flags,
+                         CREDENTIALS | PERSONAL | SENSITIVE_HEADERS)
+
+    def test_confirmed_query_survives_incomplete_body_stream(self):
+        result = self.inspect(
+            query="access_token=fake", body="", body_kind=BODY_FORM,
+            body_complete=0, streamed=1
+        )
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, CREDENTIALS | SENSITIVE_QUERY)
+        self.assertEqual(result.query_data_flags, CREDENTIALS | SENSITIVE_QUERY)
+        self.assertEqual(result.header_data_flags, 0)
+        self.assertEqual(result.body_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+
+    def test_ambiguous_query_is_uncertain_not_confirmed(self):
+        result = self.inspect(query="%61ccess_token=fake")
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, 0)
+        self.assertEqual(result.query_data_flags, 0)
+        self.assertNotEqual(result.uncertain_data_flags & SENSITIVE_QUERY, 0)
 
     def test_reason_names_are_stable(self):
         self.assertEqual(self.library.HGInspectorReasonName(REASON_OK), b"ok")
