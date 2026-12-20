@@ -155,7 +155,8 @@ int main(void) {
     CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
     CHECK(result.inspection_complete == 0);
     CHECK(result.detected_data_flags == 0u);
-    CHECK(result.effective_data_flags == (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS |\n                                   HG_ENDPOINT_DATA_SENSITIVE_HEADERS | HG_ENDPOINT_DATA_SENSITIVE_QUERY));
+    CHECK(result.effective_data_flags == (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS |
+                                   HG_ENDPOINT_DATA_SENSITIVE_HEADERS | HG_ENDPOINT_DATA_SENSITIVE_QUERY));
 
     /* STRICT fails closed for the same incomplete stream. */
     result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
