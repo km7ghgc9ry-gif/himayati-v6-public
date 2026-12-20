@@ -369,6 +369,26 @@ class RequestInspectorTests(unittest.TestCase):
         self.assertEqual(result.body_data_flags, 0)
         self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
 
+    def test_confirmed_header_survives_invalid_body_pointer(self):
+        header_array = (ctypes.c_char_p * 1)(b"Cookie")
+        request = InspectorInput(
+            ctypes.cast(header_array, ctypes.POINTER(ctypes.c_char_p)),
+            1,
+            None,
+            0,
+            None,
+            12,
+            BODY_FORM,
+            1,
+            0
+        )
+        result = self.library.HGRequestInspect(ctypes.byref(request))
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, CREDENTIALS | SENSITIVE_HEADERS)
+        self.assertEqual(result.header_data_flags, CREDENTIALS | SENSITIVE_HEADERS)
+        self.assertEqual(result.body_data_flags, 0)
+        self.assertNotEqual(result.uncertain_data_flags & CREDENTIALS, 0)
+
     def test_ambiguous_query_is_uncertain_not_confirmed(self):
         result = self.inspect(query="%61ccess_token=fake")
         self.assertEqual(result.inspection_complete, 0)
