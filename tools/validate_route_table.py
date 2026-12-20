@@ -275,6 +275,9 @@ def _evidence(value, where, route, errors):
                 errors.append(f"{where}.url: HTTPS URL required; embedded credentials forbidden")
             if parsed.query or parsed.fragment:
                 errors.append(f"{where}.url: query strings and fragments are not accepted in evidence URLs")
+            if parsed.path:
+                # Evidence URLs must not leak identifiers or tokens in their path.
+                _valid_exact_path(parsed.path, f"{where}.url.path", errors)
             if kind == "redacted_metadata_record":
                 artifact_url_path = f"/evidence/route-metadata/{route.get('evidence_ref')}.json"
                 if parsed.path.endswith(artifact_url_path):

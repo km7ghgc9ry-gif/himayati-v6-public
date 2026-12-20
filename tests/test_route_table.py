@@ -248,6 +248,20 @@ class RouteTableTests(unittest.TestCase):
                 errors = validate(self.doc([route]), True)
                 self.assertTrue(any("query strings and fragments" in e for e in errors))
 
+    def test_evidence_url_paths_reject_identifiers_secrets_and_percent_escapes(self):
+        unsafe_paths = (
+            "/users/12345678/profile",
+            "/users/alice@example.com/profile",
+            "/auth/%40alice",
+            "/auth/%252e%252e",
+        )
+        for path in unsafe_paths:
+            with self.subTest(path=path):
+                route = self.route()
+                route["evidence"]["url"] = "https://docs.example.test" + path
+                errors = validate(self.doc([route]), True)
+                self.assertTrue(any("evidence.url.path" in error for error in errors))
+
     def test_free_text_metadata_rejects_emails_and_secret_assignments(self):
         route = self.route()
         route["purpose"] = "support account alice@example.com"
