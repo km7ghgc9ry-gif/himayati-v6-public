@@ -36,7 +36,8 @@ typedef enum {
     HG_INSPECTOR_REASON_UNSUPPORTED_BODY_KIND,
     HG_INSPECTOR_REASON_MALFORMED_FORM,
     HG_INSPECTOR_REASON_MALFORMED_JSON,
-    HG_INSPECTOR_REASON_JSON_LIMIT
+    HG_INSPECTOR_REASON_JSON_LIMIT,
+    HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE
 } HGInspectorReason;
 
 /* Header NAMES only: header values are never exposed or copied. Query points
@@ -44,7 +45,8 @@ typedef enum {
  * returned or stored. Encoded parameter names are treated as ambiguous.
  *
  * Body support is limited to JSON and application/x-www-form-urlencoded.
- * Unknown encodings, streams and partial captures remain incomplete. */
+ * Base64/JWT-shaped opaque JSON string values, unknown encodings, streams
+ * and partial captures remain incomplete; values are never decoded/stored. */
 typedef struct {
     const char *const *header_names;
     size_t header_count;

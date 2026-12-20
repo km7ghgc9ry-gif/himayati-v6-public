@@ -14,6 +14,7 @@ typedef struct {
     size_t position;
     size_t token_count;
     int limit_exceeded;
+    int opaque_encoded_value;
 } HGJSONParser;
 
 static unsigned char hg_ascii_lower(unsigned char value) {
@@ -239,15 +240,51 @@ static int hg_json_hex(unsigned char c) {
     return -1;
 }
 
+static int hg_json_base64_char(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+           (c >= '0' && c <= '9') || c == '+' || c == '/' ||
+           c == '-' || c == '_';
+}
+
 static int hg_json_string(HGJSONParser *p, unsigned char *out, size_t capacity,
                           size_t *out_length, int decode_key) {
     size_t produced = 0u;
+    size_t encoded_length = 0u;
+    size_t padding_count = 0u;
+    size_t jwt_segment_lengths[3] = {0u, 0u, 0u};
+    unsigned int jwt_dots = 0u;
+    int base64_candidate = 1;
+    int base64_marker = 0;
+    int padding_started = 0;
+    int jwt_candidate = 1;
+
     if (p->position >= p->length || p->bytes[p->position] != '"') return 0;
     p->position++;
     while (p->position < p->length) {
         unsigned char c = p->bytes[p->position++];
         if (c == '"') {
             if (out_length != NULL) *out_length = produced;
+            if (!decode_key) {
+                int base64_length_valid =
+                    padding_count == 0u
+                        ? (encoded_length % 4u != 1u)
+                        : (encoded_length % 4u == 0u &&
+                           ((padding_count == 1u &&
+                             (encoded_length - padding_count) % 4u == 3u) ||
+                            (padding_count == 2u &&
+                             (encoded_length - padding_count) % 4u == 2u)));
+                int jwt_shape_valid =
+                    jwt_candidate && jwt_dots == 2u &&
+                    jwt_segment_lengths[0] >= 8u &&
+                    jwt_segment_lengths[1] >= 8u &&
+                    jwt_segment_lengths[2] >= 8u;
+                int base64_shape_valid =
+                    base64_candidate && base64_marker && encoded_length >= 24u &&
+                    padding_count <= 2u && base64_length_valid;
+                if (base64_shape_valid || jwt_shape_valid) {
+                    p->opaque_encoded_value = 1;
+                }
+            }
             return 1;
         }
         if (c < 0x20u) return 0;
@@ -276,7 +313,12 @@ static int hg_json_string(HGJSONParser *p, unsigned char *out, size_t capacity,
                     cp = ((unsigned int)a << 12) | ((unsigned int)b << 8) |
                          ((unsigned int)d << 4) | (unsigned int)e;
                     p->position += 4u;
-                    if (cp > 0x7fu) { if (decode_key) return 0; else continue; }
+                    if (cp > 0x7fu) {
+                        if (decode_key) return 0;
+                        base64_candidate = 0;
+                        jwt_candidate = 0;
+                        continue;
+                    }
                     c = (unsigned char)cp;
                     break;
                 }
@@ -286,11 +328,33 @@ static int hg_json_string(HGJSONParser *p, unsigned char *out, size_t capacity,
         if (decode_key) {
             if (c > 0x7fu || produced >= capacity) return 0;
             out[produced++] = c;
+        } else {
+            if (c == '.') {
+                base64_candidate = 0;
+                if (jwt_dots < 2u) jwt_dots++;
+                else jwt_candidate = 0;
+            } else if (hg_json_base64_char(c)) {
+                if (padding_started) base64_candidate = 0;
+                if ((c >= '0' && c <= '9') || c == '+' || c == '/' ||
+                    c == '-' || c == '_') base64_marker = 1;
+                if (jwt_candidate) jwt_segment_lengths[jwt_dots]++;
+            } else if (c == '=') {
+                padding_started = 1;
+                padding_count++;
+                encoded_length++;
+                base64_marker = 1;
+                jwt_candidate = 0;
+                if (padding_count > 2u) base64_candidate = 0;
+                continue;
+            } else {
+                base64_candidate = 0;
+                jwt_candidate = 0;
+            }
+            encoded_length++;
         }
     }
     return 0;
 }
-
 static int hg_json_value(HGJSONParser *p, HGRequestInspectorResult *result,
                          unsigned int depth);
 
@@ -406,13 +470,15 @@ static HGInspectorReason hg_inspect_json(const unsigned char *body, size_t lengt
     p.position = 0u;
     p.token_count = 0u;
     p.limit_exceeded = 0;
+    p.opaque_encoded_value = 0;
     if (!hg_json_value(&p, result, 0u)) {
         return p.limit_exceeded ? HG_INSPECTOR_REASON_JSON_LIMIT
                                 : HG_INSPECTOR_REASON_MALFORMED_JSON;
     }
     hg_json_ws(&p);
-    return p.position == p.length ? HG_INSPECTOR_REASON_OK
-                                  : HG_INSPECTOR_REASON_MALFORMED_JSON;
+    if (p.position != p.length) return HG_INSPECTOR_REASON_MALFORMED_JSON;
+    return p.opaque_encoded_value ? HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE
+                                  : HG_INSPECTOR_REASON_OK;
 }
 
 HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) {
@@ -576,6 +642,7 @@ const char *HGInspectorReasonName(HGInspectorReason reason) {
         case HG_INSPECTOR_REASON_MALFORMED_FORM: return "malformed-form";
         case HG_INSPECTOR_REASON_MALFORMED_JSON: return "malformed-json";
         case HG_INSPECTOR_REASON_JSON_LIMIT: return "json-limit";
+        case HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE: return "opaque-encoded-value";
         default: return "unknown";
     }
 }
