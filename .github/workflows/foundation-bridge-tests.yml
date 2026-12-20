@@ -5,16 +5,6 @@ on:
     branches:
       - dev/phase9-foundation-bridge
       - hardening
-    paths:
-      - '.github/workflows/foundation-bridge-tests.yml'
-      - 'HimayatiFoundationBridge.*'
-      - 'HimayatiRequest*.c'
-      - 'HimayatiRequest*.h'
-      - 'HimayatiEndpointPolicy.*'
-      - 'HimayatiShadowPolicy.*'
-      - 'HimayatiHostPolicy.*'
-      - 'tests/test_foundation_bridge.m'
-      - 'scripts/test-foundation-bridge.sh'
   workflow_dispatch:
 
 permissions:
