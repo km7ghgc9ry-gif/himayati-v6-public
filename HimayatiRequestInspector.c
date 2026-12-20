@@ -416,8 +416,11 @@ static HGInspectorReason hg_inspect_json(const unsigned char *body, size_t lengt
 }
 
 HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) {
-    HGRequestInspectorResult result;
+    HGRequestInspectorResult result = {0};
     size_t i, count;
+    int headers_valid = 1;
+    int query_valid = 1;
+    int body_valid = 1;
 
     result.data_flags = HG_ENDPOINT_DATA_NONE;
     result.detected_data_flags = HG_ENDPOINT_DATA_NONE;
@@ -437,90 +440,122 @@ HGRequestInspectorResult HGRequestInspect(const HGRequestInspectorInput *input) 
         return result;
     }
 
-    if ((input->header_count > 0u && input->header_names == NULL) ||
-        (input->query_length > 0u && input->query == NULL) ||
-        (input->body_length > 0u && input->body == NULL) ||
-        (input->body_capture_complete != 0 && input->body_capture_complete != 1) ||
+    /*
+     * Validate each source independently. A broken Body pointer must not
+     * prevent inspection of valid Header names or Query metadata.
+     */
+    if (input->header_count > 0u && input->header_names == NULL) {
+        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_HEADER_NAME,
+                           HG_ENDPOINT_DATA_CREDENTIALS |
+                           HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
+        headers_valid = 0;
+    }
+    if (input->query_length > 0u && input->query == NULL) {
+        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_INPUT,
+                           HG_ENDPOINT_DATA_SENSITIVE_QUERY);
+        query_valid = 0;
+    }
+    if (input->body_length > 0u && input->body == NULL) {
+        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_INPUT,
+                           HG_ENDPOINT_DATA_CREDENTIALS |
+                           HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+        body_valid = 0;
+    }
+    if ((input->body_capture_complete != 0 && input->body_capture_complete != 1) ||
         (input->body_streamed != 0 && input->body_streamed != 1) ||
         (unsigned int)input->body_kind > (unsigned int)HG_INSPECTOR_BODY_OTHER) {
         hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_INPUT,
                            HG_ENDPOINT_DATA_CREDENTIALS |
                            HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
-        return result;
+        body_valid = 0;
     }
 
-    count = input->header_count;
-    if (count > HG_INSPECTOR_MAX_HEADERS) {
-        count = HG_INSPECTOR_MAX_HEADERS;
-        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_HEADER_LIMIT,
-                           HG_ENDPOINT_DATA_CREDENTIALS |
-                           HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
-    }
-
-    for (i = 0u; i < count; i++) {
-        const char *name = input->header_names[i];
-        size_t length = 0u, j;
-        if (name == NULL) {
-            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_HEADER_NAME,
-                               HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
-            continue;
+    if (headers_valid) {
+        count = input->header_count;
+        if (count > HG_INSPECTOR_MAX_HEADERS) {
+            count = HG_INSPECTOR_MAX_HEADERS;
+            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_HEADER_LIMIT,
+                               HG_ENDPOINT_DATA_CREDENTIALS |
+                               HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
         }
-        while (length <= HG_INSPECTOR_MAX_HEADER_NAME && name[length] != '\0') length++;
-        if (length == 0u || length > HG_INSPECTOR_MAX_HEADER_NAME) {
-            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_HEADER_NAME,
-                               HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
-            continue;
-        }
-        for (j = 0u; j < length; j++) {
-            if (!hg_is_header_token((unsigned char)name[j])) break;
-        }
-        if (j != length) {
-            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_HEADER_NAME,
-                               HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
-            continue;
-        }
-        hg_classify_field_name((const unsigned char *)name, length, HG_FIELD_SOURCE_HEADER, &result);
-    }
 
-    hg_inspect_query(input->query, input->query_length, &result);
-
-    if (input->body_streamed) {
-        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_STREAMED_BODY,
-                           HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
-    }
-    if (!input->body_capture_complete) {
-        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INCOMPLETE_BODY,
-                           HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
-    }
-    if (input->body_length > HG_INSPECTOR_MAX_BODY_LENGTH) {
-        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_BODY_LIMIT,
-                           HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
-        hg_inspect_body_markers(input->body, HG_INSPECTOR_MAX_BODY_LENGTH, &result);
-        return result;
-    }
-
-    if (input->body_length > 0u) {
-        hg_inspect_body_markers(input->body, input->body_length, &result);
-        if (input->body_kind == HG_INSPECTOR_BODY_FORM_URLENCODED) {
-            hg_inspect_form(input->body, input->body_length, &result);
-        } else if (input->body_kind == HG_INSPECTOR_BODY_JSON) {
-            HGInspectorReason json_reason =
-                hg_inspect_json(input->body, input->body_length, &result);
-            if (json_reason != HG_INSPECTOR_REASON_OK) {
-                hg_mark_incomplete(&result, json_reason,
+        for (i = 0u; i < count; i++) {
+            const char *name = input->header_names[i];
+            size_t length = 0u, j;
+            if (name == NULL) {
+                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_HEADER_NAME,
                                    HG_ENDPOINT_DATA_CREDENTIALS |
-                                   HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+                                   HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
+                continue;
             }
-        } else {
-            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_UNSUPPORTED_BODY_KIND,
+            while (length <= HG_INSPECTOR_MAX_HEADER_NAME && name[length] != '\0') length++;
+            if (length == 0u || length > HG_INSPECTOR_MAX_HEADER_NAME) {
+                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_HEADER_NAME,
+                                   HG_ENDPOINT_DATA_CREDENTIALS |
+                                   HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
+                continue;
+            }
+            for (j = 0u; j < length; j++) {
+                if (!hg_is_header_token((unsigned char)name[j])) break;
+            }
+            if (j != length) {
+                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INVALID_HEADER_NAME,
+                                   HG_ENDPOINT_DATA_CREDENTIALS |
+                                   HG_ENDPOINT_DATA_SENSITIVE_HEADERS);
+                continue;
+            }
+            hg_classify_field_name((const unsigned char *)name, length,
+                                   HG_FIELD_SOURCE_HEADER, &result);
+        }
+    }
+
+    if (query_valid) {
+        hg_inspect_query(input->query, input->query_length, &result);
+    }
+
+    if (body_valid) {
+        if (input->body_streamed) {
+            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_STREAMED_BODY,
                                HG_ENDPOINT_DATA_CREDENTIALS |
                                HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
         }
-    }
+        if (!input->body_capture_complete) {
+            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_INCOMPLETE_BODY,
+                               HG_ENDPOINT_DATA_CREDENTIALS |
+                               HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+        }
+        if (input->body_length > HG_INSPECTOR_MAX_BODY_LENGTH) {
+            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_BODY_LIMIT,
+                               HG_ENDPOINT_DATA_CREDENTIALS |
+                               HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+            hg_inspect_body_markers(input->body, HG_INSPECTOR_MAX_BODY_LENGTH, &result);
+            return result;
+        }
 
-    if (input->body_streamed && input->body_length == 0u) {
-        hg_mark_incomplete(&result, HG_INSPECTOR_REASON_STREAMED_BODY,
-                           HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+        if (input->body_length > 0u) {
+            hg_inspect_body_markers(input->body, input->body_length, &result);
+            if (input->body_kind == HG_INSPECTOR_BODY_FORM_URLENCODED) {
+                hg_inspect_form(input->body, input->body_length, &result);
+            } else if (input->body_kind == HG_INSPECTOR_BODY_JSON) {
+                HGInspectorReason json_reason =
+                    hg_inspect_json(input->body, input->body_length, &result);
+                if (json_reason != HG_INSPECTOR_REASON_OK) {
+                    hg_mark_incomplete(&result, json_reason,
+                                       HG_ENDPOINT_DATA_CREDENTIALS |
+                                       HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+                }
+            } else {
+                hg_mark_incomplete(&result, HG_INSPECTOR_REASON_UNSUPPORTED_BODY_KIND,
+                                   HG_ENDPOINT_DATA_CREDENTIALS |
+                                   HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+            }
+        }
+
+        if (input->body_streamed && input->body_length == 0u) {
+            hg_mark_incomplete(&result, HG_INSPECTOR_REASON_STREAMED_BODY,
+                               HG_ENDPOINT_DATA_CREDENTIALS |
+                               HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS);
+        }
     }
 
     return result;
