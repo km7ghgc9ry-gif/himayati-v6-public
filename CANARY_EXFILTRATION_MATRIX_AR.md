@@ -32,6 +32,7 @@
 | Token على Route أول طرف غير مصرّح | Data Not Authorized | REVIEW | PASS_THROUGH |
 | Body Stream | Inspection incomplete | REVIEW | PASS_THROUGH |
 | Body ثنائي غير مدعوم | Inspection incomplete | REVIEW | PASS_THROUGH |
+| JSON string يحتوي Base64/JWT بشكل واضح | Opaque encoded value / uncertain flags | REVIEW | PASS_THROUGH؛ STRICT يحظر |
 | Canary مع Panic Lock | Emergency policy | BLOCK | BLOCK_EMERGENCY |
 | Canary مع Quarantine | Emergency policy | BLOCK | BLOCK_EMERGENCY |
 
@@ -162,3 +163,22 @@ DecisionEngine:
 - Foundation [50583474895](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474895): **31 assertions، 0 failures**.
 
 هذه تغطية لثلاثة أنماط مصطنعة فقط، وليست فحصاً لحركة شبكة حقيقية أو كل Webhook أو Roblox على iPhone.
+
+## Opaque encoded JSON Canary — 2026-12-20
+
+أُغلقت حالة كانت تعامل JSON string طويلة ذات شكل Base64 أو JWT كأنها JSON مفحوصة بالكامل، رغم أن المحلل لا يفك هذه القيم ولا يفحص المحتوى الداخلي لها.
+
+التغيير:
+- يكتشف المحلل Base64-shaped strings التي تتجاوز حد الطول الأدنى وبها علامات Base64 مميزة، وكذلك قيم JWT ذات ثلاثة مقاطع.
+- لا يفك الترميز ولا يحتفظ بالنص؛ يضبط فقط علامة داخلية.
+- يعيد السبب \`opaque-encoded-value\` ويضع Credentials + Personal Identifiers ضمن uncertainty flags.
+- BALANCED يحوّل الحالة إلى REVIEW/PASS_THROUGH؛ STRICT يحظرها. SHADOW يظل غير حاجب للطلبات الاعتيادية.
+
+الاختبارات:
+- Base64 في JSON root string.
+- Base64 داخل حقل محايد مثل payload.
+- JWT-shaped value.
+- نص JSON عادي للتأكد من عدم توسيع الرفض بلا داعٍ.
+- عدم ظهور النص المشفر في نتيجة Inspector/Adapter/DecisionEngine.
+
+حدود: هذا كشف شكلي محافظ وليس Base64 decoder أو DLP شاملاً. القيم الأقصر، أو المشفرة بطرق أخرى، أو البروتوكولات غير المحللة ما زالت خارج التغطية. الحالات غير المكتشفة لا تعني أن المحتوى آمن.

@@ -34,6 +34,7 @@ REASON_UNSUPPORTED_BODY_KIND = 9
 REASON_MALFORMED_FORM = 10
 REASON_MALFORMED_JSON = 11
 REASON_JSON_LIMIT = 12
+REASON_OPAQUE_ENCODED_VALUE = 13
 
 
 class InspectorInput(ctypes.Structure):
@@ -269,6 +270,42 @@ class RequestInspectorTests(unittest.TestCase):
         self.assertEqual(result.data_flags, CREDENTIALS)
         self.assertEqual(result.inspection_complete, 1)
 
+    def test_base64_json_string_is_incomplete_and_never_decoded(self):
+        encoded = "eyJ0b2tlbiI6ImZha2VfY2FuYXJ5X3ZhbHVlIn0="
+        result = self.inspect(body='"' + encoded + '"', body_kind=BODY_JSON)
+        self.assertEqual(result.reason, REASON_OPAQUE_ENCODED_VALUE)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+        self.assertEqual(result.data_flags, CREDENTIALS | PERSONAL)
+        self.assertNotIn(encoded.encode("ascii"), bytes(result))
+
+    def test_nested_base64_value_is_incomplete_even_under_neutral_key(self):
+        encoded = "eyJwYXNzd29yZCI6ImZha2VfY2FuYXJ5In0="
+        result = self.inspect(
+            body='{"payload":"' + encoded + '"}',
+            body_kind=BODY_JSON
+        )
+        self.assertEqual(result.reason, REASON_OPAQUE_ENCODED_VALUE)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+
+    def test_jwt_shaped_json_value_is_incomplete(self):
+        jwt_shape = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.signaturepart123"
+        result = self.inspect(body='{"data":"' + jwt_shape + '"}', body_kind=BODY_JSON)
+        self.assertEqual(result.reason, REASON_OPAQUE_ENCODED_VALUE)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
+
+    def test_ordinary_json_strings_remain_inspectable(self):
+        result = self.inspect(
+            body='{"status":"ready","message":"ordinary short text"}',
+            body_kind=BODY_JSON
+        )
+        self.assertEqual(result.reason, REASON_OK)
+        self.assertEqual(result.inspection_complete, 1)
+        self.assertEqual(result.uncertain_data_flags, 0)
+
     def test_malformed_json_forces_incomplete(self):
         result = self.inspect(body='{"token":', body_kind=BODY_JSON)
         self.assertEqual(result.inspection_complete, 0)
@@ -400,6 +437,7 @@ class RequestInspectorTests(unittest.TestCase):
         self.assertEqual(self.library.HGInspectorReasonName(REASON_OK), b"ok")
         self.assertEqual(self.library.HGInspectorReasonName(REASON_MALFORMED_JSON), b"malformed-json")
         self.assertEqual(self.library.HGInspectorReasonName(REASON_STREAMED_BODY), b"streamed-body")
+        self.assertEqual(self.library.HGInspectorReasonName(REASON_OPAQUE_ENCODED_VALUE), b"opaque-encoded-value")
 
 
 if __name__ == "__main__":

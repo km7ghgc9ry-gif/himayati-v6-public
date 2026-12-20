@@ -162,6 +162,37 @@ int main(void) {
     CHECK(result.decision == HG_POLICY_ALLOW);
     CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
 
+    /* Base64-shaped JSON values are opaque: BALANCED reviews, STRICT blocks. */
+    {
+        const char encoded_body[] =
+            "\"eyJ0b2tlbiI6ImZha2VfY2FuYXJ5X3ZhbHVlIn0=\"";
+        inspection = hg_empty_inspection();
+        inspection.body = (const unsigned char *)encoded_body;
+        inspection.body_length = strlen(encoded_body);
+        inspection.body_kind = HG_INSPECTOR_BODY_JSON;
+        request = hg_base_request(&inspection);
+        rule = hg_read_rule(0u);
+        result = hg_evaluate(HG_DECISION_MODE_SHADOW, &request, &rule, 1u);
+        CHECK(result.decision == HG_POLICY_REVIEW);
+        CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+        CHECK(result.inspector_reason == HG_INSPECTOR_REASON_OPAQUE_ENCODED_VALUE);
+        CHECK(result.inspection_complete == 0);
+        CHECK(result.detected_data_flags == 0u);
+        CHECK((result.uncertain_data_flags &
+               (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS)) ==
+              (HG_ENDPOINT_DATA_CREDENTIALS | HG_ENDPOINT_DATA_PERSONAL_IDENTIFIERS));
+        CHECK(!hg_contains_bytes((const unsigned char *)&result, sizeof(result),
+                                 (const unsigned char *)encoded_body,
+                                 sizeof(encoded_body) - 1u));
+        result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, &rule, 1u);
+        CHECK(result.decision == HG_POLICY_REVIEW);
+        CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+        result = hg_evaluate(HG_DECISION_MODE_STRICT, &request, &rule, 1u);
+        CHECK(result.decision == HG_POLICY_BLOCK);
+        CHECK(result.reason == HG_DECISION_REASON_STRICT_DEFAULT_DENY);
+        CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+    }
+
     /* An incomplete stream remains REVIEW in BALANCED, not silently ALLOW. */
     inspection = hg_empty_inspection();
     inspection.body_kind = HG_INSPECTOR_BODY_FORM_URLENCODED;

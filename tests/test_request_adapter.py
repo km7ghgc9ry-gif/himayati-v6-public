@@ -52,6 +52,7 @@ INSPECTOR_STREAMED_BODY = 7
 INSPECTOR_INCOMPLETE_BODY = 8
 INSPECTOR_UNSUPPORTED_BODY = 9
 INSPECTOR_MALFORMED_JSON = 11
+INSPECTOR_OPAQUE_ENCODED_VALUE = 13
 
 ENDPOINT_REASON_ALLOWED = 14
 ENDPOINT_REASON_DATA_NOT_AUTHORIZED = 13
@@ -401,6 +402,20 @@ class RequestAdapterTests(unittest.TestCase):
         self.assertEqual(result.inspector_reason, INSPECTOR_MALFORMED_JSON)
         self.assertEqual(result.inspection_complete, 0)
         self.assert_review_passthrough(result)
+
+    def test_base64_json_canary_is_uncertain_and_never_assumed_safe(self):
+        encoded = "eyJ0b2tlbiI6ImZha2VfY2FuYXJ5X3ZhbHVlIn0="
+        result, _, _ = self.evaluate(
+            body='"' + encoded + '"',
+            body_kind=BODY_JSON
+        )
+        self.assertEqual(result.inspector_reason, INSPECTOR_OPAQUE_ENCODED_VALUE)
+        self.assertEqual(result.inspection_complete, 0)
+        self.assertEqual(result.detected_data_flags, 0)
+        self.assertEqual(result.uncertain_data_flags, DATA_CREDENTIALS | DATA_PERSONAL)
+        self.assertEqual(result.data_flags, DATA_CREDENTIALS | DATA_PERSONAL)
+        self.assert_review_passthrough(result)
+        self.assertNotIn(encoded.encode("ascii"), bytes(result))
 
     def test_streamed_body_is_never_consumed_and_is_reviewed(self):
         result, _, _ = self.evaluate(
