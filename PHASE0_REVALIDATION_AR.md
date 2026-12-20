@@ -104,3 +104,24 @@
 تعليمات Roblox الحالية تحذر من البرامج التي تعدّل تطبيق Roblox أو تغيّر طريقة عمله، وقد تؤدي إلى قيود على الحساب. لذلك لا يُستخدم الحساب الأساسي للاختبارات، ويجب أن يظل الاختبار على حساب ثانوي مع إدراك أن ذلك لا يلغي خطر الإنفاذ.
 
 مرجع: [Roblox — Third-Party Programs and Your Roblox Account](https://en.help.roblox.com/hc/en-us/articles/56300668614548-Third-Party-Programs-and-Your-Roblox-Account).
+
+
+## 8. تأكيد حماية main — تحديث 2026-12-20
+
+بعد إعداد المالك للقاعدة، تمت قراءة تفاصيل Ruleset من GitHub API:
+
+- الاسم: `Himayati-main-protection`.
+- ID: `30023815`.
+- Enforcement: `active`.
+- الاستهداف: `refs/heads/main` تحديداً.
+- Pull Request مطلوب قبل الدمج.
+- Required checks: `policy-tests` و`foundation-bridge`.
+- `strict_required_status_checks_policy = true`، أي يجب أن يكون الفرع محدثاً قبل الدمج.
+- الموافقات المطلوبة: `0` لتجنب تعطل مراجعة المالك الوحيد لنفسه.
+- حذف الفرع ممنوع.
+- non-fast-forward ممنوع، وبالتالي force-push ممنوع.
+- قائمة Bypass فارغة، وGitHub يعرض أن المستخدم الحالي لا يملك bypass.
+
+إذن بوابة حماية `main` أصبحت **متحققة** عبر تفاصيل Ruleset الفعلية، وليست مجرد إعداد غير محفوظ في واجهة GitHub. لم نختبر تجاوز القاعدة بمحاولة دفع ضارة؛ لم تكن هناك حاجة لتعريض الفرع لذلك.
+
+**تحديث الحالة:** حاجز تفعيل Ruleset لم يعد مانعاً للمرحلة صفر. تبقى بوابات Apple الفعلية: provisioning entitlement، توقيع وتثبيت عينة على iPhone، وتقييم تغطية حركة Roblox.
