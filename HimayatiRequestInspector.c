@@ -335,8 +335,8 @@ static int hg_json_string(HGJSONParser *p, unsigned char *out, size_t capacity,
                 else jwt_candidate = 0;
             } else if (hg_json_base64_char(c)) {
                 if (padding_started) base64_candidate = 0;
-                if ((c >= '0' && c <= '9') || c == '+' || c == '/' ||
-                    c == '-' || c == '_') base64_marker = 1;
+                if ((c >= '0' && c <= '9') || c == '+' || c == '/')
+                    base64_marker = 1;
                 if (jwt_candidate) jwt_segment_lengths[jwt_dots]++;
             } else if (c == '=') {
                 padding_started = 1;

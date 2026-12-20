@@ -297,6 +297,16 @@ class RequestInspectorTests(unittest.TestCase):
         self.assertEqual(result.inspection_complete, 0)
         self.assertEqual(result.uncertain_data_flags, CREDENTIALS | PERSONAL)
 
+    def test_long_human_readable_canary_is_not_misclassified_as_base64(self):
+        result = self.inspect(
+            body='{"device_id":"HIMAYATI_CANARY_DEVICE_NOT_REAL"}',
+            body_kind=BODY_JSON
+        )
+        self.assertEqual(result.reason, REASON_OK)
+        self.assertEqual(result.inspection_complete, 1)
+        self.assertEqual(result.detected_data_flags, PERSONAL)
+        self.assertEqual(result.uncertain_data_flags, 0)
+
     def test_ordinary_json_strings_remain_inspectable(self):
         result = self.inspect(
             body='{"status":"ready","message":"ordinary short text"}',
