@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev/phase9-foundation-bridge
+      - hardening
     paths:
       - '.github/workflows/foundation-bridge-tests.yml'
       - 'HimayatiFoundationBridge.*'
