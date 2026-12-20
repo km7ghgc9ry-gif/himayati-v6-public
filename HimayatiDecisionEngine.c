@@ -252,6 +252,7 @@ const char *HGDecisionReasonName(HGDecisionReason reason) {
         case HG_DECISION_REASON_UNSUPPORTED_REQUEST: return "unsupported-request";
         case HG_DECISION_REASON_STRICT_DEFAULT_DENY: return "strict-default-deny";
         case HG_DECISION_REASON_POLICY_BLOCK: return "policy-block";
+        case HG_DECISION_REASON_KNOWN_WEBHOOK: return "known-webhook";
         default: return "unknown";
     }
 }
