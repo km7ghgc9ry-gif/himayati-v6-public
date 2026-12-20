@@ -290,6 +290,8 @@ int main(void) {
     result = HGDecisionEngineEvaluate(NULL);
     CHECK(result.decision == HG_POLICY_REVIEW);
     CHECK(result.reason == HG_DECISION_REASON_INVALID_INPUT);
+    CHECK(result.global_policy_decision == HG_POLICY_REVIEW);
+    CHECK(result.global_policy_reason == HG_POLICY_REASON_INVALID_INPUT);
     CHECK(result.action == HG_DECISION_ACTION_BLOCK);
     CHECK(HGDecisionModeName(HG_DECISION_MODE_SHADOW)[0] == 'S');
     CHECK(strcmp(HGDecisionActionName(HG_DECISION_ACTION_BLOCK), "block") == 0);
