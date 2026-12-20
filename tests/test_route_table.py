@@ -73,7 +73,7 @@ class RouteTableTests(unittest.TestCase):
             }
         }
 
-    def validate_with_capture(self, route=None, mutate_artifact=None, mutate_route=None):
+    def validate_with_capture(self, route=None, mutate_artifact=None, mutate_route=None, mutate_evidence=None):
         route = route or self.route()
         if mutate_route:
             mutate_route(route)
@@ -90,6 +90,8 @@ class RouteTableTests(unittest.TestCase):
                 "artifact_sha256": hashlib.sha256(raw).hexdigest(),
                 "artifact_path": f"evidence/route-captures/{route['evidence_ref']}.json"
             })
+            if mutate_evidence:
+                mutate_evidence(route["evidence"])
             with patch.object(validator, "EVIDENCE_DIR", evidence_dir), patch.object(validator, "ROOT", evidence_dir):
                 return validate(self.doc([route]), allow_reviewed_routes=True)
 
@@ -101,6 +103,12 @@ class RouteTableTests(unittest.TestCase):
     def test_schema_is_valid_json_and_capped_at_c_limit(self):
         schema = json.loads((ROOT / "config/production-routes.schema.json").read_text())
         self.assertEqual(schema["properties"]["routes"]["maxItems"], 32)
+        capture_schema = json.loads((ROOT / "evidence/route-capture.schema.json").read_text())
+        self.assertFalse(capture_schema["additionalProperties"])
+        self.assertEqual(
+            capture_schema["properties"]["redaction"]["properties"]["body_bytes_removed"]["const"],
+            True
+        )
 
     def test_nonempty_route_fails_default_ci_gate(self):
         errors = validate(self.doc([self.route()]))
@@ -263,6 +271,19 @@ class RouteTableTests(unittest.TestCase):
         route["evidence"]["artifact_path"] = "evidence/route-captures/EVD-TEST-001.json"
         self.assertTrue(any("must not claim a capture artifact" in e
                             for e in validate(self.doc([route]), True)))
+
+
+    def test_capture_sha256_mismatch_is_rejected(self):
+        errors = self.validate_with_capture(mutate_evidence=lambda item: item.update(
+            {"artifact_sha256": "0" * 64}
+        ))
+        self.assertTrue(any("does not match the referenced artifact" in e for e in errors))
+
+    def test_capture_artifact_size_limit_is_enforced(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item.update(
+            {"oversized_padding": "x" * 40000}
+        ))
+        self.assertTrue(any("exceeds 32768 bytes" in e for e in errors))
 
     def test_host_allowlist_source_failure_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:

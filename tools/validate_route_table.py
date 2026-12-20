@@ -107,7 +107,7 @@ def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
     relative = evidence.get("artifact_path")
     expected = f"evidence/route-captures/{evidence_ref}.json"
     if not isinstance(relative, str) or relative != expected:
-        errors.append(f"{where}.artifact_path: expected content-addressed capture at {expected}")
+        errors.append(f"{where}.artifact_path: expected referenced capture at {expected}")
         return
 
     artifact_file = EVIDENCE_DIR / f"{evidence_ref}.json"
