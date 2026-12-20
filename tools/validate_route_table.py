@@ -61,7 +61,7 @@ def _date(value, where, errors):
 
 
 def _timestamp(value, where, errors):
-    if not _text(value, where, 20, errors):
+    if not _text(value, where, 32, errors):
         return
     try:
         if datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%dT%H:%M:%SZ") != value:
