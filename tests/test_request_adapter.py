@@ -413,7 +413,8 @@ class RequestAdapterTests(unittest.TestCase):
         self.assertEqual(result.inspection_complete, 0)
         self.assertEqual(result.detected_data_flags, 0)
         self.assertEqual(result.uncertain_data_flags, DATA_CREDENTIALS | DATA_PERSONAL)
-        self.assertEqual(result.data_flags, DATA_CREDENTIALS | DATA_PERSONAL)
+        self.assertEqual(result.data_flags,
+                         DATA_CREDENTIALS | DATA_PERSONAL | DATA_HEADERS | DATA_QUERY)
         self.assert_review_passthrough(result)
         self.assertNotIn(encoded.encode("ascii"), bytes(result))
 
