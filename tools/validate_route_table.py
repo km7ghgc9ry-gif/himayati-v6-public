@@ -154,7 +154,7 @@ def _verify_metadata_record(evidence, evidence_ref, route, where, errors):
     relative = evidence.get("artifact_path")
     expected = f"evidence/route-metadata/{evidence_ref}.json"
     if not isinstance(relative, str) or relative != expected:
-        errors.append(f"{where}.artifact_path: expected referenced capture at {expected}")
+        errors.append(f"{where}.artifact_path: expected referenced metadata record at {expected}")
         return
 
     artifact_file = EVIDENCE_DIR / f"{evidence_ref}.json"
@@ -169,7 +169,7 @@ def _verify_metadata_record(evidence, evidence_ref, route, where, errors):
         errors.append(f"{where}.artifact_path: referenced artifact is missing or outside repository")
         return
     if len(raw) > MAX_METADATA_BYTES:
-        errors.append(f"{where}.artifact_path: artifact exceeds {MAX_METADATA_BYTES} bytes")
+        errors.append(f"{where}.artifact_path: metadata record exceeds {MAX_METADATA_BYTES} bytes")
         return
 
     digest = hashlib.sha256(raw).hexdigest()
@@ -211,23 +211,23 @@ def _verify_metadata_record(evidence, evidence_ref, route, where, errors):
 
     request = artifact["request"]
     if not isinstance(request, dict) or set(request) != METADATA_REQUEST_KEYS:
-        errors.append(f"{where}.artifact.request: missing or unknown fields")
+        errors.append(f"{where}.metadata_record.request: missing or unknown fields")
     else:
         if request["scheme"] != "https":
-            errors.append(f"{where}.artifact.request.scheme: HTTPS required")
+            errors.append(f"{where}.metadata_record.request.scheme: HTTPS required")
         if request["host"] != route.get("host"):
-            errors.append(f"{where}.artifact.request.host: does not match exact route host")
+            errors.append(f"{where}.metadata_record.request.host: does not match exact route host")
         if request["method"] != route.get("method"):
-            errors.append(f"{where}.artifact.request.method: does not match exact route method")
+            errors.append(f"{where}.metadata_record.request.method: does not match exact route method")
         if request["path"] != route.get("path"):
-            errors.append(f"{where}.artifact.request.path: does not match exact route path")
+            errors.append(f"{where}.metadata_record.request.path: does not match exact route path")
         if type(request["query_present"]) is not bool:
-            errors.append(f"{where}.artifact.request.query_present: boolean required")
-        _valid_exact_path(request["path"], f"{where}.artifact.request.path", errors)
+            errors.append(f"{where}.metadata_record.request.query_present: boolean required")
+        _valid_exact_path(request["path"], f"{where}.metadata_record.request.path", errors)
 
     observed = artifact["observed"]
     if not isinstance(observed, dict) or set(observed) != METADATA_OBSERVED_KEYS:
-        errors.append(f"{where}.artifact.observed: missing or unknown fields; header values/body are forbidden")
+        errors.append(f"{where}.metadata_record.observed: missing or unknown fields; header values/body are forbidden")
     else:
         names = observed["header_names"]
         invalid_names = (
@@ -236,16 +236,16 @@ def _verify_metadata_record(evidence, evidence_ref, route, where, errors):
                    or not HEADER_NAME_RE.fullmatch(name) for name in names)
         )
         if invalid_names or len(names) != len(set(names)):
-            errors.append(f"{where}.artifact.observed.header_names: unique lowercase header names only")
+            errors.append(f"{where}.metadata_record.observed.header_names: unique lowercase header names only")
         body_kind = observed["body_kind"]
         if not isinstance(body_kind, str) or body_kind not in BODY_KINDS:
-            errors.append(f"{where}.artifact.observed.body_kind: unsupported body classification")
+            errors.append(f"{where}.metadata_record.observed.body_kind: unsupported body classification")
 
     redaction = artifact["redaction"]
     if not isinstance(redaction, dict) or set(redaction) != REDACTION_KEYS:
-        errors.append(f"{where}.artifact.redaction: missing or unknown redaction fields")
+        errors.append(f"{where}.metadata_record.redaction: missing or unknown redaction fields")
     elif any(redaction[key] is not True for key in REDACTION_KEYS):
-        errors.append(f"{where}.artifact.redaction: every value-removal assertion must be true")
+        errors.append(f"{where}.metadata_record.redaction: every value-removal assertion must be true")
 
 
 def _evidence(value, where, route, errors):
@@ -270,6 +270,10 @@ def _evidence(value, where, route, errors):
                 errors.append(f"{where}.url: HTTPS URL required; embedded credentials forbidden")
             if parsed.query or parsed.fragment:
                 errors.append(f"{where}.url: query strings and fragments are not accepted in evidence URLs")
+            if kind == "redacted_metadata_record":
+                artifact_url_path = f"/evidence/route-metadata/{route.get('evidence_ref')}.json"
+                if parsed.path.endswith(artifact_url_path):
+                    errors.append(f"{where}.url: independent corroboration URL required; artifact URL is not a source")
         except ValueError:
             errors.append(f"{where}.url: malformed URL")
 
@@ -307,11 +311,11 @@ def _evidence(value, where, route, errors):
     artifact_path = value["artifact_path"]
     if kind == "redacted_metadata_record":
         if not isinstance(digest, str) or not SHA256_RE.fullmatch(digest):
-            errors.append(f"{where}.artifact_sha256: verified capture requires lowercase SHA-256")
+            errors.append(f"{where}.artifact_sha256: redacted metadata record requires lowercase SHA-256")
         _verify_metadata_record(value, route.get("evidence_ref"), route, where, errors)
     elif kind == "official_documentation":
         if digest is not None or artifact_path is not None:
-            errors.append(f"{where}: documentation evidence must not claim a capture artifact")
+            errors.append(f"{where}: documentation evidence must not claim a metadata artifact")
 
 
 def validate(document, allow_reviewed_routes=False):

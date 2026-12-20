@@ -100,7 +100,7 @@ class RouteTableTests(unittest.TestCase):
             (evidence_dir / f"{route['evidence_ref']}.json").write_bytes(raw)
             route["evidence"].update({
                 "kind": "redacted_metadata_record",
-                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-metadata/{route['evidence_ref']}.json",
+                "url":  "https://docs.example.test/synthetic-fixture-source",
                 "artifact_sha256": hashlib.sha256(raw).hexdigest(),
                 "artifact_path": f"evidence/route-metadata/{route['evidence_ref']}.json"
             })
@@ -117,8 +117,17 @@ class RouteTableTests(unittest.TestCase):
     def test_schema_is_valid_json_and_capped_at_c_limit(self):
         schema = json.loads((ROOT / "config/production-routes.schema.json").read_text())
         self.assertEqual(schema["properties"]["routes"]["maxItems"], 32)
+        route_evidence = schema["properties"]["routes"]["items"]["properties"]["evidence"]
+        self.assertEqual(route_evidence["properties"]["kind"]["enum"],
+                         ["official_documentation", "redacted_metadata_record"])
+        artifact_pattern = route_evidence["allOf"][0]["then"]["properties"]["artifact_path"]["pattern"]
+        self.assertIn("route-metadata/", artifact_pattern)
+        self.assertNotIn("route-captures/", artifact_pattern)
         capture_schema = json.loads((ROOT / "evidence/route-metadata-record.schema.json").read_text())
         self.assertFalse(capture_schema["additionalProperties"])
+        self.assertEqual(capture_schema["properties"]["schema_version"]["const"], 2)
+        self.assertEqual(capture_schema["properties"]["provenance"]["properties"]["source_authenticity"]["const"],
+                         "not_verified")
         self.assertEqual(
             capture_schema["properties"]["redaction"]["properties"]["body_bytes_removed"]["const"],
             True
@@ -274,7 +283,7 @@ class RouteTableTests(unittest.TestCase):
         self.assertTrue(any("must be approved" in e for e in errors))
         self.assertTrue(any("data_permissions" in e for e in errors))
 
-    def test_verified_capture_requires_artifact_not_hash_alone(self):
+    def test_redacted_metadata_record_requires_artifact_not_hash_alone(self):
         route = self.route()
         route["evidence"]["kind"] = "redacted_metadata_record"
         route["evidence"]["artifact_sha256"] = "a" * 64
@@ -318,6 +327,12 @@ class RouteTableTests(unittest.TestCase):
         ))
         self.assertTrue(any("provenance: missing or unknown fields" in e for e in errors))
 
+    def test_metadata_record_requires_independent_corroboration_url(self):
+        errors = self.validate_with_capture(mutate_evidence=lambda item: item.update({
+            "url": "https://github.com/example/himayati/blob/hardening/evidence/route-metadata/EVD-TEST-001.json"
+        }))
+        self.assertTrue(any("independent corroboration URL required" in e for e in errors))
+
     def test_capture_must_match_route_host_method_and_path(self):
         errors = self.validate_with_capture(mutate_artifact=lambda item: item["request"].update(
             {"host": "api.roblox.com"}
@@ -347,7 +362,7 @@ class RouteTableTests(unittest.TestCase):
             (evidence_dir / f"{route['evidence_ref']}.json").write_bytes(raw)
             route["evidence"].update({
                 "kind": "redacted_metadata_record",
-                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-metadata/{route['evidence_ref']}.json",
+                "url":  "https://docs.example.test/synthetic-fixture-source",
                 "artifact_sha256": hashlib.sha256(raw).hexdigest(),
                 "artifact_path": f"evidence/route-metadata/{route['evidence_ref']}.json"
             })
@@ -393,7 +408,7 @@ class RouteTableTests(unittest.TestCase):
         route = self.route()
         route["evidence"]["artifact_sha256"] = "a" * 64
         route["evidence"]["artifact_path"] = "evidence/route-metadata/EVD-TEST-001.json"
-        self.assertTrue(any("must not claim a capture artifact" in e
+        self.assertTrue(any("must not claim a metadata artifact" in e
                             for e in validate(self.doc([route]), True)))
 
 
