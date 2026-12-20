@@ -14,9 +14,9 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TABLE = ROOT / "config" / "production-routes.json"
 HOST_SOURCE = ROOT / "HimayatiHostPolicy.c"
-EVIDENCE_DIR = ROOT / "evidence" / "route-captures"
+EVIDENCE_DIR = ROOT / "evidence" / "route-metadata"
 MAX_ROUTES = 32
-MAX_CAPTURE_BYTES = 32 * 1024
+MAX_METADATA_BYTES = 32 * 1024
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 DATA_CLASSES = {"credentials", "personal_identifiers", "sensitive_headers", "sensitive_query"}
@@ -38,9 +38,24 @@ SECRET_VALUE_RE = re.compile(
     r"(?:gh[pousr]_|xox[baprs]-)[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16})"
 )
 SAFE_OPAQUE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]{32,}$")
-CAPTURE_ROOT_KEYS = {"schema_version", "evidence_ref", "captured_at", "capture_method", "request", "observed", "redaction"}
-CAPTURE_REQUEST_KEYS = {"scheme", "host", "method", "path", "query_present"}
-CAPTURE_OBSERVED_KEYS = {"header_names", "body_kind"}
+METADATA_ROOT_KEYS = {"schema_version", "evidence_ref", "recorded_at", "record_method", "provenance", "request", "observed", "redaction"}
+METADATA_PROVENANCE = {
+    "origin": "manual_user_entry",
+    "platform": "ios",
+    "application": "Roblox",
+    "entry_tool": "manual",
+    "entry_tool_version": "not_applicable",
+    "operator_attestation": "self_reported",
+    "source_authenticity": "not_verified",
+    "event_time": "not_recorded",
+    "runtime_coverage": "not_proven",
+    "tls_interception_used": False,
+    "raw_payload_values_retained": False,
+    "account_or_device_identifiers_retained": False,
+}
+METADATA_PROVENANCE_KEYS = set(METADATA_PROVENANCE)
+METADATA_REQUEST_KEYS = {"scheme", "host", "method", "path", "query_present"}
+METADATA_OBSERVED_KEYS = {"header_names", "body_kind"}
 REDACTION_KEYS = {
     "header_values_removed", "cookie_values_removed", "authorization_values_removed",
     "query_values_removed", "body_bytes_removed", "personal_data_removed",
@@ -135,9 +150,9 @@ def _unique_json_object(pairs):
     return result
 
 
-def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
+def _verify_metadata_record(evidence, evidence_ref, route, where, errors):
     relative = evidence.get("artifact_path")
-    expected = f"evidence/route-captures/{evidence_ref}.json"
+    expected = f"evidence/route-metadata/{evidence_ref}.json"
     if not isinstance(relative, str) or relative != expected:
         errors.append(f"{where}.artifact_path: expected referenced capture at {expected}")
         return
@@ -153,8 +168,8 @@ def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
     except (OSError, ValueError):
         errors.append(f"{where}.artifact_path: referenced artifact is missing or outside repository")
         return
-    if len(raw) > MAX_CAPTURE_BYTES:
-        errors.append(f"{where}.artifact_path: artifact exceeds {MAX_CAPTURE_BYTES} bytes")
+    if len(raw) > MAX_METADATA_BYTES:
+        errors.append(f"{where}.artifact_path: artifact exceeds {MAX_METADATA_BYTES} bytes")
         return
 
     digest = hashlib.sha256(raw).hexdigest()
@@ -167,19 +182,35 @@ def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
         errors.append(f"{where}.artifact_path: invalid UTF-8 JSON or duplicate object keys")
         return
 
-    if not isinstance(artifact, dict) or set(artifact) != CAPTURE_ROOT_KEYS:
-        errors.append(f"{where}.artifact: missing or unknown root fields")
+    if not isinstance(artifact, dict) or set(artifact) != METADATA_ROOT_KEYS:
+        errors.append(f"{where}.metadata_record: missing or unknown root fields")
         return
-    if type(artifact["schema_version"]) is not int or artifact["schema_version"] != 1:
-        errors.append(f"{where}.artifact.schema_version: only integer version 1 is supported")
+    if type(artifact["schema_version"]) is not int or artifact["schema_version"] != 2:
+        errors.append(f"{where}.metadata_record.schema_version: only integer version 2 is supported")
     if artifact["evidence_ref"] != evidence_ref:
-        errors.append(f"{where}.artifact.evidence_ref: does not match route evidence_ref")
-    _timestamp(artifact["captured_at"], f"{where}.artifact.captured_at", errors)
-    if artifact["capture_method"] != "redacted_metadata_export":
-        errors.append(f"{where}.artifact.capture_method: unsupported capture method")
+        errors.append(f"{where}.metadata_record.evidence_ref: does not match route evidence_ref")
+    _timestamp(artifact["recorded_at"], f"{where}.metadata_record.recorded_at", errors)
+    if artifact["record_method"] != "manual_redacted_metadata_entry":
+        errors.append(f"{where}.metadata_record.record_method: unsupported entry method")
+
+    provenance = artifact["provenance"]
+    if not isinstance(provenance, dict) or set(provenance) != METADATA_PROVENANCE_KEYS:
+        errors.append(f"{where}.metadata_record.provenance: missing or unknown fields")
+    else:
+        provenance_matches = all(
+            (type(provenance[key]) is bool and provenance[key] is expected_value)
+            if type(expected_value) is bool
+            else (isinstance(provenance[key], str) and provenance[key] == expected_value)
+            for key, expected_value in METADATA_PROVENANCE.items()
+        )
+        if not provenance_matches:
+            errors.append(
+                f"{where}.metadata_record.provenance: must remain manual, self-reported, "
+                "unverified, without TLS interception, retained payload values, or identifiers"
+            )
 
     request = artifact["request"]
-    if not isinstance(request, dict) or set(request) != CAPTURE_REQUEST_KEYS:
+    if not isinstance(request, dict) or set(request) != METADATA_REQUEST_KEYS:
         errors.append(f"{where}.artifact.request: missing or unknown fields")
     else:
         if request["scheme"] != "https":
@@ -195,7 +226,7 @@ def _verify_capture_artifact(evidence, evidence_ref, route, where, errors):
         _valid_exact_path(request["path"], f"{where}.artifact.request.path", errors)
 
     observed = artifact["observed"]
-    if not isinstance(observed, dict) or set(observed) != CAPTURE_OBSERVED_KEYS:
+    if not isinstance(observed, dict) or set(observed) != METADATA_OBSERVED_KEYS:
         errors.append(f"{where}.artifact.observed: missing or unknown fields; header values/body are forbidden")
     else:
         names = observed["header_names"]
@@ -228,7 +259,7 @@ def _evidence(value, where, route, errors):
         return
 
     kind = value["kind"]
-    if not isinstance(kind, str) or kind not in {"official_documentation", "verified_capture"}:
+    if not isinstance(kind, str) or kind not in {"official_documentation", "redacted_metadata_record"}:
         errors.append(f"{where}.kind: unsupported evidence kind")
 
     url = value["url"]
@@ -274,10 +305,10 @@ def _evidence(value, where, route, errors):
 
     digest = value["artifact_sha256"]
     artifact_path = value["artifact_path"]
-    if kind == "verified_capture":
+    if kind == "redacted_metadata_record":
         if not isinstance(digest, str) or not SHA256_RE.fullmatch(digest):
             errors.append(f"{where}.artifact_sha256: verified capture requires lowercase SHA-256")
-        _verify_capture_artifact(value, route.get("evidence_ref"), route, where, errors)
+        _verify_metadata_record(value, route.get("evidence_ref"), route, where, errors)
     elif kind == "official_documentation":
         if digest is not None or artifact_path is not None:
             errors.append(f"{where}: documentation evidence must not claim a capture artifact")

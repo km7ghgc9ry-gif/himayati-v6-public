@@ -48,10 +48,24 @@ class RouteTableTests(unittest.TestCase):
     def capture(self, route=None):
         route = route or self.route()
         return {
-            "schema_version": 1,
+            "schema_version": 2,
             "evidence_ref": route["evidence_ref"],
-            "captured_at": "2026-12-20T12:30:00Z",
-            "capture_method": "redacted_metadata_export",
+            "recorded_at": "2026-12-20T12:30:00Z",
+            "record_method": "manual_redacted_metadata_entry",
+            "provenance": {
+                "origin": "manual_user_entry",
+                "platform": "ios",
+                "application": "Roblox",
+                "entry_tool": "manual",
+                "entry_tool_version": "not_applicable",
+                "operator_attestation": "self_reported",
+                "source_authenticity": "not_verified",
+                "event_time": "not_recorded",
+                "runtime_coverage": "not_proven",
+                "tls_interception_used": False,
+                "raw_payload_values_retained": False,
+                "account_or_device_identifiers_retained": False
+            },
             "request": {
                 "scheme": "https",
                 "host": route["host"],
@@ -85,10 +99,10 @@ class RouteTableTests(unittest.TestCase):
             evidence_dir = Path(directory)
             (evidence_dir / f"{route['evidence_ref']}.json").write_bytes(raw)
             route["evidence"].update({
-                "kind": "verified_capture",
-                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-captures/{route['evidence_ref']}.json",
+                "kind": "redacted_metadata_record",
+                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-metadata/{route['evidence_ref']}.json",
                 "artifact_sha256": hashlib.sha256(raw).hexdigest(),
-                "artifact_path": f"evidence/route-captures/{route['evidence_ref']}.json"
+                "artifact_path": f"evidence/route-metadata/{route['evidence_ref']}.json"
             })
             if mutate_evidence:
                 mutate_evidence(route["evidence"])
@@ -103,7 +117,7 @@ class RouteTableTests(unittest.TestCase):
     def test_schema_is_valid_json_and_capped_at_c_limit(self):
         schema = json.loads((ROOT / "config/production-routes.schema.json").read_text())
         self.assertEqual(schema["properties"]["routes"]["maxItems"], 32)
-        capture_schema = json.loads((ROOT / "evidence/route-capture.schema.json").read_text())
+        capture_schema = json.loads((ROOT / "evidence/route-metadata-record.schema.json").read_text())
         self.assertFalse(capture_schema["additionalProperties"])
         self.assertEqual(
             capture_schema["properties"]["redaction"]["properties"]["body_bytes_removed"]["const"],
@@ -262,9 +276,9 @@ class RouteTableTests(unittest.TestCase):
 
     def test_verified_capture_requires_artifact_not_hash_alone(self):
         route = self.route()
-        route["evidence"]["kind"] = "verified_capture"
+        route["evidence"]["kind"] = "redacted_metadata_record"
         route["evidence"]["artifact_sha256"] = "a" * 64
-        route["evidence"]["artifact_path"] = "evidence/route-captures/EVD-TEST-001.json"
+        route["evidence"]["artifact_path"] = "evidence/route-metadata/EVD-TEST-001.json"
         errors = validate(self.doc([route]), True)
         self.assertTrue(any("artifact is missing" in e for e in errors))
 
@@ -277,6 +291,32 @@ class RouteTableTests(unittest.TestCase):
         ))
         self.assertTrue(any("does not match the referenced artifact" in e
                             or "does not match exact route path" in e for e in errors))
+
+    def test_metadata_provenance_rejects_authenticity_or_coverage_claims(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["provenance"].update(
+            {"source_authenticity": "cryptographically_verified"}
+        ))
+        self.assertTrue(any("provenance: must remain manual, self-reported, unverified" in e for e in errors))
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["provenance"].update(
+            {"runtime_coverage": "verified"}
+        ))
+        self.assertTrue(any("provenance: must remain manual, self-reported, unverified" in e for e in errors))
+
+    def test_metadata_provenance_rejects_tls_interception_and_retained_values(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["provenance"].update(
+            {"tls_interception_used": True}
+        ))
+        self.assertTrue(any("provenance: must remain manual, self-reported, unverified" in e for e in errors))
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["provenance"].update(
+            {"raw_payload_values_retained": True}
+        ))
+        self.assertTrue(any("provenance: must remain manual, self-reported, unverified" in e for e in errors))
+
+    def test_metadata_provenance_rejects_extra_identifiers(self):
+        errors = self.validate_with_capture(mutate_artifact=lambda item: item["provenance"].update(
+            {"device_id": "123456789"}
+        ))
+        self.assertTrue(any("provenance: missing or unknown fields" in e for e in errors))
 
     def test_capture_must_match_route_host_method_and_path(self):
         errors = self.validate_with_capture(mutate_artifact=lambda item: item["request"].update(
@@ -306,10 +346,10 @@ class RouteTableTests(unittest.TestCase):
             evidence_dir = Path(directory)
             (evidence_dir / f"{route['evidence_ref']}.json").write_bytes(raw)
             route["evidence"].update({
-                "kind": "verified_capture",
-                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-captures/{route['evidence_ref']}.json",
+                "kind": "redacted_metadata_record",
+                "url": f"https://github.com/example/himayati/blob/hardening/evidence/route-metadata/{route['evidence_ref']}.json",
                 "artifact_sha256": hashlib.sha256(raw).hexdigest(),
-                "artifact_path": f"evidence/route-captures/{route['evidence_ref']}.json"
+                "artifact_path": f"evidence/route-metadata/{route['evidence_ref']}.json"
             })
             with patch.object(validator, "EVIDENCE_DIR", evidence_dir), patch.object(validator, "ROOT", evidence_dir):
                 errors = validate(self.doc([route]), allow_reviewed_routes=True)
@@ -335,14 +375,14 @@ class RouteTableTests(unittest.TestCase):
 
     def test_capture_timestamp_must_be_utc_and_canonical(self):
         errors = self.validate_with_capture(mutate_artifact=lambda item: item.update(
-            {"captured_at": "2026-12-20T12:30:00+03:00"}
+            {"recorded_at": "2026-12-20T12:30:00+03:00"}
         ))
         self.assertTrue(any("expected UTC timestamp" in e for e in errors))
 
     def test_capture_artifact_reference_must_be_content_addressed(self):
         route = self.route()
         route["evidence"].update({
-            "kind": "verified_capture",
+            "kind": "redacted_metadata_record",
             "artifact_sha256": "a" * 64,
             "artifact_path": "../outside.json"
         })
@@ -352,7 +392,7 @@ class RouteTableTests(unittest.TestCase):
     def test_documentation_evidence_cannot_claim_local_capture_artifact(self):
         route = self.route()
         route["evidence"]["artifact_sha256"] = "a" * 64
-        route["evidence"]["artifact_path"] = "evidence/route-captures/EVD-TEST-001.json"
+        route["evidence"]["artifact_path"] = "evidence/route-metadata/EVD-TEST-001.json"
         self.assertTrue(any("must not claim a capture artifact" in e
                             for e in validate(self.doc([route]), True)))
 
