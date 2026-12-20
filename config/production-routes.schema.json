@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Himayati reviewed exact-route table",
+  "description": "Schema only. CI requires routes to remain empty until a separately reviewed activation change.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "routes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "routes": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "host",
+          "method",
+          "path",
+          "purpose",
+          "evidence_ref",
+          "allowed_data",
+          "allow_write",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{2,31}$"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "method": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Static exact path only. Validator rejects opaque, token-like, personal-identifier, and dynamic-looking segments."
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "evidence_ref": {
+            "type": "string",
+            "pattern": "^EVD-[A-Z0-9][A-Z0-9_-]{2,31}$"
+          },
+          "allowed_data": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "credentials",
+                "personal_identifiers",
+                "sensitive_headers",
+                "sensitive_query"
+              ]
+            }
+          },
+          "allow_write": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "url",
+              "title",
+              "retrieved_at",
+              "supports",
+              "review",
+              "artifact_sha256",
+              "artifact_path"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "official_documentation",
+                  "redacted_metadata_record"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https://"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "retrieved_at": {
+                "type": "string",
+                "format": "date"
+              },
+              "supports": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "host",
+                    "method",
+                    "path",
+                    "purpose"
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "const": "host"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "method"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "path"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "purpose"
+                    }
+                  }
+                ]
+              },
+              "review": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "decision",
+                  "reviewer",
+                  "reviewed_at",
+                  "scope",
+                  "rationale"
+                ],
+                "properties": {
+                  "decision": {
+                    "const": "approved"
+                  },
+                  "reviewer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "reviewed_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "scope": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "endpoint",
+                        "purpose",
+                        "data_permissions"
+                      ]
+                    },
+                    "allOf": [
+                      {
+                        "contains": {
+                          "const": "endpoint"
+                        }
+                      },
+                      {
+                        "contains": {
+                          "const": "purpose"
+                        }
+                      },
+                      {
+                        "contains": {
+                          "const": "data_permissions"
+                        }
+                      }
+                    ]
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                }
+              },
+              "artifact_sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "artifact_path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "redacted_metadata_record"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "artifact_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "artifact_path": {
+                      "type": "string",
+                      "pattern": "^evidence/route-metadata/EVD-[A-Z0-9][A-Z0-9_-]{2,31}[.]json$"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "official_documentation"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "artifact_sha256": {
+                      "type": "null"
+                    },
+                    "artifact_path": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

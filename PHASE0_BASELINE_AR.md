@@ -120,3 +120,51 @@ Bloom filter هو prefilter؛ النتيجة الإيجابية قد تكون fa
 - [ ] تقدير تشغيل PIR/Privacy Pass/OHTTP من دون التزام مالي.
 
 حتى تكتمل العناصر الثلاثة الأخيرة المتعلقة بالـentitlement والتوقيع والتوافق، يظل قرار البنية النهائية **معلّقاً**. لا يتم إدخال تغييرات أمنية إلى V6.1.
+
+
+## تحديث إعادة التحقق وتوحيد Hardening — 2026-12-20
+
+### حالة المصدر والفروع
+
+- رأس `main` الحالي: `57c7bd47c646e601e2221f820ec7a9b853915780`.
+- رأس `main` عند مرحلة صفر الأصلية: `c9819ad9a59804dff6ed093f39769d7ede2a6acd`.
+- المقارنة الحالية تظهر 38 commit بين هذين المرجعين، تشمل دمج محرك السياسة ومصنف النطاقات وتقارير واختبارات مستقلة. هذا لا يعني دمجها في Tweak.
+- بصمة Git blob لـ`Tweak.xm` بقيت `fd751033f7d27beb27ac1f5d4727d91af80a0687` في commit البناء، و`c9819ad`، و`main` الحالي، وفرع التطوير حتى Foundation Bridge.
+- بصمة Git blob لـ`Makefile` بقيت `9cc698e02531e18409f9572f33d542ae08bbf404` في المراجع نفسها.
+- PR #1 وPR #2 مدمجان؛ PR #3 إلى PR #8 تبقى Draft ولا تدمج منفردة.
+- تم إنشاء `stable/v6.1-build-13` من commit البناء الأصلي `790042fcd4fa39af2c94375c2d14f926e8804073`.
+- تم إنشاء فرع `hardening` ليجمع مراحل التطوير 0–9 في مسار موحد، دون تعديل `main`.
+
+### الحفظ والبصمات
+
+التفاصيل الكاملة في `V6_1_BASELINE_MANIFEST_AR.md`. GitHub Actions artifacts رقم `17279468020` و`17278544559` ما زالت غير منتهية عند إعادة الفحص، لكن تنتهي صلاحيتها في 2026-12-26 حوالي 00:23 UTC. فرع المصدر يحفظ المصدر ولا يحفظ binary artifact بذاته.
+
+### حماية main
+
+GitHub API يعرض `protected=false` للفرع `main` ولا توجد required status checks. لذلك عبارة "main محمي" غير صحيحة حالياً. يلزم تفعيل Branch Protection أو Ruleset يفرض Pull Request ومراجعة ونتائج CI. أداة الربط المتاحة هنا تتيح قراءة إعداد الحماية ولا تتيح كتابتها؛ لا ندعي أننا فعّلناها.
+
+### تحديث قرار Apple URL Filter
+
+تم توثيق المراجعة المحدّثة في `PHASE0_APPLE_URL_FILTER_FEASIBILITY_AR.md`. واجهة URL Filter تدعم HTTP/HTTPS عبر WebKit وURLSession، لكنها لا تعرض URL أو Body للتطبيق، ولا تغطي تلقائياً تطبيقاً يستخدم مسار شبكة آخر. entitlement الفعلي لا يزال غير مثبت.
+
+أضيفت أداة محلية `tools/check_url_filter_entitlement.py` و9 اختبارات لها. الأداة تفحص ملف provisioning محلياً على macOS وتطبع فقط ما إذا كان `url-filter-provider` موجوداً. لا ترفع الملف إلى المستودع.
+
+### تحديث بوابة المرحلة صفر
+
+- [x] مرجع build #13 محفوظ بفرع مستقل.
+- [x] بصمات Tweak وMakefile مطابقة لمرجع V6.1.
+- [x] توحيد فروع التطوير في `hardening`.
+- [x] توثيق حدود URL Filter الحالية.
+- [ ] إثبات entitlement `url-filter-provider` من provisioning profile حقيقي.
+- [ ] اختبار توقيع وتثبيت عينة على iPhone.
+- [ ] تقييم تغطية Roblox الفعلية عبر WebKit/URLSession.
+- [ ] تفعيل حماية `main` عبر إعدادات GitHub.
+
+
+## تحقق إضافي بعد توحيد Hardening — 2026-12-20
+
+- أُنشئ `stable/v6.1-build-13` عند commit البناء الأصلي.
+- أُنشئ `hardening` كفرع موحد.
+- اختبارات فرع Hardening: Linux `318/318` ناجحة وFoundation macOS `31/31` assertions ناجحة.
+- اختبار entitlement الجديد يستخدم Plist fixtures اصطناعية، ولا يثبت الصلاحية في حساب Apple الحقيقي.
+- `main` ما زال `protected=false` حسب GitHub API؛ حماية الفرع لا تزال عائقاً إدارياً.

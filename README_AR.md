@@ -1,3 +1,5 @@
+> **تنبيه التطوير:** هذا الملف يصف سلوك V6.1 المرجعي. نماذج Hardening في الفرع `hardening` تجريبية ومستقلة؛ لم تُربط بـ`Tweak.xm` ولم تُبنَ منها Dylib. لا تعتبرها حماية حية قبل اجتياز بوابات Simulator والجهاز.
+
 # حمايتي (Himayati) — V6.1 Launch Compatibility + Strict Auto
 
 إضافة Tweak أولية تعمل داخل عملية Roblox الضيفة التي يحمّل فيها LiveContainer TweakLoader. نسخة V6.1 موجهة لمعالجة مشكلة الخروج عند بدء Roblox بعد تحميل النسخة السابقة. عطّلنا خطافات C الاختيارية لـNetwork.framework وCFNetwork لتقليل مخاطر التعطل وقت الإقلاع. أبقينا خطافات HTTP الأساسية على مستوى Objective-C، لكن تغطية HTTP جزئية وليست جدار حماية لكل iOS.

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "evidence_ref": "EVD-REPLACE-ME",
+  "recorded_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "record_method": "manual_redacted_metadata_entry",
+  "provenance": {
+    "origin": "manual_user_entry",
+    "platform": "ios",
+    "application": "Roblox",
+    "entry_tool": "manual",
+    "entry_tool_version": "not_applicable",
+    "operator_attestation": "self_reported",
+    "source_authenticity": "not_verified",
+    "event_time": "not_recorded",
+    "runtime_coverage": "not_proven",
+    "tls_interception_used": false,
+    "raw_payload_values_retained": false,
+    "account_or_device_identifiers_retained": false
+  },
+  "request": {
+    "scheme": "https",
+    "host": "replace.invalid",
+    "method": "GET",
+    "path": "/replace-with-static-path",
+    "query_present": false
+  },
+  "observed": {
+    "header_names": [],
+    "body_kind": "unknown"
+  },
+  "redaction": {
+    "header_values_removed": true,
+    "cookie_values_removed": true,
+    "authorization_values_removed": true,
+    "query_values_removed": true,
+    "body_bytes_removed": true,
+    "personal_data_removed": true
+  }
+}

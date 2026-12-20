@@ -1,0 +1,25 @@
+name: Himayati iOS Simulator Foundation bridge tests
+
+on:
+  push:
+    branches:
+      - hardening
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: himayati-ios-simulator-foundation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios-simulator-foundation:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Build and run the Foundation bridge on iOS Simulator
+        run: bash scripts/test-ios-simulator-foundation-bridge.sh
