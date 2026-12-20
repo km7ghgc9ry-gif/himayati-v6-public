@@ -61,6 +61,20 @@ static HGDecisionEngineResult hg_evaluate(HGDecisionMode mode,
     return HGDecisionEngineEvaluate(&input);
 }
 
+static int hg_contains_bytes(const unsigned char *haystack, size_t haystack_length,
+                             const unsigned char *needle, size_t needle_length) {
+    size_t i, j;
+    if (haystack == NULL || needle == NULL || needle_length == 0u ||
+        haystack_length < needle_length) return 0;
+    for (i = 0u; i <= haystack_length - needle_length; i++) {
+        for (j = 0u; j < needle_length; j++) {
+            if (haystack[i + j] != needle[j]) break;
+        }
+        if (j == needle_length) return 1;
+    }
+    return 0;
+}
+
 int main(void) {
     HGRequestInspectorInput inspection;
     HGRequestAdapterInput request;
@@ -239,12 +253,23 @@ int main(void) {
     CHECK(result.reason == HG_DECISION_REASON_QUARANTINED_HOST);
     CHECK(result.action == HG_DECISION_ACTION_BLOCK);
 
-    /* Invalid API inputs fail closed; no raw Canary value is returned. */
+    /* Result structs contain enums/flags only, never raw Canary content. */
+    inspection = hg_empty_inspection();
+    inspection.body = (const unsigned char *)json_canary;
+    inspection.body_length = strlen(json_canary);
+    inspection.body_kind = HG_INSPECTOR_BODY_JSON;
+    request = hg_base_request(&inspection);
+    rule = hg_read_rule(0u);
+    result = hg_evaluate(HG_DECISION_MODE_SHADOW, &request, &rule, 1u);
+    CHECK(hg_contains_bytes((const unsigned char *)&result, sizeof(result),
+                            (const unsigned char *)"HIMAYATI_CANARY_JSON_NOT_REAL",
+                            strlen("HIMAYATI_CANARY_JSON_NOT_REAL")) == 0);
+
+    /* Invalid API inputs fail closed. */
     result = HGDecisionEngineEvaluate(NULL);
     CHECK(result.decision == HG_POLICY_REVIEW);
     CHECK(result.reason == HG_DECISION_REASON_INVALID_INPUT);
     CHECK(result.action == HG_DECISION_ACTION_BLOCK);
-    CHECK(sizeof(result) < sizeof(json_canary));
     CHECK(HGDecisionModeName(HG_DECISION_MODE_SHADOW)[0] == 'S');
     CHECK(strcmp(HGDecisionActionName(HG_DECISION_ACTION_BLOCK), "block") == 0);
 
