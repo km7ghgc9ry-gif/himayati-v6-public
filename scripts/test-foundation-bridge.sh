@@ -13,6 +13,7 @@ C_SOURCES=(
   HimayatiRequestInspector.c
   HimayatiRequestAdapter.c
   HimayatiDecisionEngine.c
+  HimayatiPolicy.c
 )
 
 OBJECTS=()
