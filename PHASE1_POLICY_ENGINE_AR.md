@@ -149,7 +149,7 @@
 
 ### الفجوات المتبقية
 
-- `known_webhook` غير مربوط بمصدر كشف فعلي في المنسّق الحالي.
+- `known_webhook` أصبح مشتقاً من مصنف C محدود لثلاثة أنماط عالية الثقة (Discord/Slack/Telegram Bot API send methods)، لكنه لا يمثل كشفاً شاملاً لكل Webhook.
 - تم فصل المؤشرات المؤكدة حسب Header/Query/Body عن uncertain_data_flags؛ المؤشر المؤكد غير المصرح به يسبق مراجعة مصدر آخر غير مكتمل.
 - لا توجد production route rules، ولا Objective-C runtime integration، ولا iPhone/Roblox tests.
 - تفعيل STRICT قبل بناء route table حقيقية قد يمنع معظم طلبات Roblox، ولذلك لا يُفعّل في Dylib.
@@ -200,3 +200,30 @@
 - [Foundation run 50582988548](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582988548).
 
 لم يتم دمج هذا النموذج في Tweak.xm، ولم يتم بناء Dylib. ما زالت production routes واختبارات الجهاز وRuntime خارج نطاق ما أُثبت.
+
+
+## ربط Known Webhook بمصنف فعلي محدود — 2026-12-20
+
+أُضيف HimayatiWebhookPolicy.h/.c وربطته في HimayatiDecisionEngine. بدلاً من تعيين known_webhook = 0 دائماً، يُشتق الآن من host + method + path.
+
+### تغطية المصنف
+
+- Discord webhook path على discord.com أو discordapp.com: /api/webhooks/{snowflake}/{token}، مع POST/PATCH.
+- Slack incoming webhook على hooks.slack.com/services/T.../B.../{token}، مع POST.
+- Telegram Bot API send methods على api.telegram.org/bot{id}:{token}/sendMessage وما شابه من send methods المدرجة، مع GET/POST.
+
+لا يلتقط المصنف قيم Token ولا يخرجها؛ يرجع Enum فقط. أُضيفت اختبارات إيجابية وسلبية تشمل host والطريقة وشكل المعرف والـToken، وDiscord API العادي وTelegram getUpdates.
+
+### أثر القرار
+
+- BALANCED: تصنيف النمط كـKnown Webhook يؤدي BLOCK / CRITICAL.
+- STRICT: BLOCK.
+- SHADOW: القرار المتوقع BLOCK لكن الفعل PASS_THROUGH للطلبات العادية.
+
+هذا ليس كشفاً عاماً: الخدمات الأخرى، المسارات المخصصة، والتعمية قد لا تُكتشف. لا توجد Runtime hooks، ولا دليل بعد على التغطية الفعلية لكل طلبات Roblox.
+
+### CI
+
+Commit 15b508a499d844d49321f25b45acbdff5f3fddc9:
+- Policy [50583474787](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474787): 357 Python tests + 107 C checks.
+- Foundation [50583474895](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474895): 31 assertions, 0 failures.

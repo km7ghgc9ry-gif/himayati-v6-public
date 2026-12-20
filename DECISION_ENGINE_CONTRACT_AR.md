@@ -61,7 +61,7 @@
 ## ما لم يكتمل
 
 1. لا توجد قائمة Routes حقيقية للإنتاج؛ ملفات الاختبارات تستخدم Route اصطناعياً فقط.
-2. إدخال `known_webhook` في طبقة القرار ما زال غير مربوط بمصدر كشف حقيقي؛ قيمة الإدخال الحالية صفر.
+2. إشارة `known_webhook` أصبحت تُشتق من مصنف C محلي لثلاثة أنماط عالية الثقة فقط: Discord Execute Webhook، وSlack Incoming Webhook، وTelegram Bot API send methods. لا يعني ذلك كشفاً عاماً لكل Webhook أو كل وجهة خارجية.
 3. المؤشرات المؤكدة أصبحت مفصولة حسب المصدر، لكن `uncertain_data_flags` ما زالت اتحاداً تحفظياً ولا تحدد بدقة أي حقل أو جزء غير مقروء داخل المصدر الناقص.
 4. لا يوجد تكامل Objective-C/URLSession hooks مع DecisionEngine.
 5. لا يوجد iOS Simulator أو iPhone أو Roblox runtime test.
@@ -127,3 +127,34 @@ Commit: 6aac605da6ce96ed1b1d6d92fca23ba837810c573.
 - اختبارات إضافية تثبت بقاء Cookie Header مؤكدة مع Body Stream، ومع Body pointer غير صالح، وأن غموض Query يتحول إلى uncertainty لا إلى finding مؤكدة.
 
 هذه اختبارات وحدات على GitHub-hosted Linux/macOS، وليست اختبار شبكة فعلياً أو iOS/Roblox runtime. لا توجد production routes ولا Runtime hooks، ولا تُبنى Dylib من هذا النموذج.
+
+
+## اشتقاق إشارة Known Webhook — 2026-12-20
+
+أُضيف الملفان HimayatiWebhookPolicy.h/.c، وربطهما DecisionEngine بدلاً من تمرير قيمة ثابتة صفر.
+
+### الأنماط التي يتعرف عليها المصنف
+
+- Discord: المضيفان discord.com وdiscordapp.com مع المسار /api/webhooks/ متبوعاً بمعرّف Snowflake بطول 17–20 رقماً ومقطع Token غير قصير، عبر POST أو PATCH.
+- Slack: المضيف hooks.slack.com مع المسار /services/T.../B.../token عبر POST.
+- Telegram: المضيف api.telegram.org مع مسار Bot API يحمل Token بالشكل المعروف وينتهي بأحد send methods المحددة، عبر GET أو POST.
+
+المصنف يفحص المضيف والطريقة والمسار فقط. يعيد HGWebhookClass enum؛ لا يعيد قيمة Token أو يخزنها أو يسجلها. لا يصنّف طلب Discord عادي مثل /api/users/@me ولا Telegram getUpdates كـWebhook.
+
+### أثر السياسة
+
+- BALANCED: الإشارة المطابقة تجعل سياسة Known Webhook = BLOCK / CRITICAL.
+- STRICT: BLOCK كذلك.
+- SHADOW: يحتفظ بقرار BLOCK المتوقع لكنه يمرر الطلب الاعتيادي PASS_THROUGH؛ هذا ليس منعاً فعلياً.
+- لا توجد أي Hooks أو ربط Runtime جديد؛ المصنف جزء من نموذج C مستقل.
+
+### الحدود
+
+هذا مصنف أنماط معروفة وليس Web reputation أو تحليل نية. لا يغطي خدمات أخرى أو Webhook مخصصاً أو URL مختصراً/مشوشاً/مشفراً أو كل طرق الإرسال الممكنة. يحتاج توسيع القائمة إلى دليل واختبارات سلبية قبل إضافة أي نمط جديد. ولا يمكنه اكتشاف شيء خارج طلب HTTP وصل أصلاً إلى هذا النموذج.
+
+### CI على Commit 15b508a499d844d49321f25b45acbdff5f3fddc9
+
+- Policy [50583474787](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474787): **357 اختبار Python + 107 C decision-engine checks**، نجاح.
+- Foundation [50583474895](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474895): **31 assertions، 0 failures**.
+
+هذه اختبارات وحدة وربط على GitHub runners، وليست اختباراً داخل iPhone أو Roblox.

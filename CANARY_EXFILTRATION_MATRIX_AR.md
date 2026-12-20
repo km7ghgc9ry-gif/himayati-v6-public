@@ -133,3 +133,32 @@ DecisionEngine:
 - Foundation [50582988548](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582988548): **31 assertions، 0 failures**.
 
 النتائج تثبت سلوك الوحدات فقط. لا توجد production route table أو Runtime integration أو iOS/Roblox device testing، ولم تُبنَ Dylib.
+
+
+## Known Webhook Canary — 2026-12-20
+
+أُضيف مصنف Known Webhook وربط بمحرك القرار اعتماداً على host + method + path، دون تسجيل قيم Token.
+
+| الحالة | النتيجة المتوقعة |
+|---|---|
+| Discord POST إلى /api/webhooks/{id}/{token} مع شكل معرف/Token صالح | KNOWN_WEBHOOK |
+| Slack POST إلى hooks.slack.com/services/T.../B.../{token} | KNOWN_WEBHOOK |
+| Telegram POST/GET إلى Bot API sendMessage أو send* مدرج | KNOWN_WEBHOOK |
+| طلب Discord عادي إلى /api/users/@me | NONE |
+| Telegram getUpdates | NONE |
+| Host مقلد أو مضيف آخر مع نفس مسار Discord | NONE |
+| Discord method GET أو Token قصير/معرف غير رقمي | NONE |
+| Path يحتوي query/fragment أو يتجاوز الحد | NONE |
+
+### سلوك القرار
+
+- BALANCED وSTRICT: الأنماط المطابقة تتحول إلى BLOCK مع CRITICAL risk.
+- SHADOW: يعرض BLOCK المتوقع لكن يبقى PASS_THROUGH للطلب الاعتيادي.
+- النتيجة تحتوي تصنيف Enum فقط؛ Token الموجود في المسار لا يُنسخ إلى بنية النتيجة.
+
+### نتائج CI على Commit 15b508a499d844d49321f25b45acbdff5f3fddc9
+
+- Policy [50583474787](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474787): **357 Python tests + 107 C decision-engine checks**.
+- Foundation [50583474895](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50583474895): **31 assertions، 0 failures**.
+
+هذه تغطية لثلاثة أنماط مصطنعة فقط، وليست فحصاً لحركة شبكة حقيقية أو كل Webhook أو Roblox على iPhone.
