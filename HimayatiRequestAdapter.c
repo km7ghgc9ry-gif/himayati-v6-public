@@ -34,6 +34,24 @@ static int hg_adapter_has_text(const char *value) {
     return value != NULL && value[0] != '\0';
 }
 
+static unsigned char hg_adapter_ascii_lower(unsigned char value) {
+    if (value >= 'A' && value <= 'Z') {
+        return (unsigned char)(value + ('a' - 'A'));
+    }
+    return value;
+}
+
+static int hg_adapter_is_https(const char *scheme) {
+    static const char expected[] = "https";
+    size_t index;
+    if (scheme == NULL) return 0;
+    for (index = 0u; index < sizeof(expected); index++) {
+        if (hg_adapter_ascii_lower((unsigned char)scheme[index]) !=
+            (unsigned char)expected[index]) return 0;
+    }
+    return 1;
+}
+
 HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *input,
                                                 const HGEndpointRule *rules,
                                                 size_t rule_count) {
@@ -89,7 +107,7 @@ HGRequestAdapterResult HGRequestAdapterEvaluate(const HGRequestAdapterInput *inp
         adapter_reason = HG_ADAPTER_REASON_URL_USERINFO_PRESENT;
         flags |= HG_ENDPOINT_DATA_CREDENTIALS;
         metadata_valid = 0;
-    } else if (input->scheme[0] != 'h' && input->scheme[0] != 'H') {
+    } else if (!hg_adapter_is_https(input->scheme)) {
         adapter_reason = HG_ADAPTER_REASON_UNSUPPORTED_SCHEME;
         metadata_valid = 0;
     } else if (input->effective_port != 443u) {
