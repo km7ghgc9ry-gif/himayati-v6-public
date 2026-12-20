@@ -189,7 +189,8 @@ HGEndpointResult HGEndpointPolicyEvaluate(const HGEndpointInput *input,
         !hg_has_text(input->host, 255u) ||
         !hg_has_text(input->method, 32u) ||
         (input->body_inspection_complete != 0 && input->body_inspection_complete != 1) ||
-        (input->observed_data_flags & ~known_flags) != 0u) {
+        (input->observed_data_flags & ~known_flags) != 0u ||
+        (input->uncertain_data_flags & ~known_flags) != 0u) {
         return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_INVALID_INPUT, -1);
     }
     if (!hg_ascii_equal_case_insensitive(input->scheme, "https")) {
@@ -210,10 +211,6 @@ HGEndpointResult HGEndpointPolicyEvaluate(const HGEndpointInput *input,
     if (request_method_class == HG_ENDPOINT_METHOD_INVALID ||
         request_method_class == HG_ENDPOINT_METHOD_UNSUPPORTED) {
         return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_UNSUPPORTED_METHOD, -1);
-    }
-
-    if (input->body_inspection_complete == 0) {
-        return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_UNINSPECTABLE_BODY, -1);
     }
 
     if (rule_count > HG_ENDPOINT_MAX_RULES || (rule_count > 0u && rules == NULL)) {
@@ -255,6 +252,17 @@ HGEndpointResult HGEndpointPolicyEvaluate(const HGEndpointInput *input,
     if ((input->observed_data_flags &
          ~rules[(size_t)matched_index].allowed_data_flags) != 0u) {
         return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_DATA_NOT_AUTHORIZED,
+                         matched_index);
+    }
+
+    /*
+     * Match and authorize confirmed findings first. An incomplete second
+     * source (for example, a body stream) must not erase a confirmed Cookie
+     * header, but it must still prevent the route from becoming ALLOW.
+     */
+    if (input->body_inspection_complete == 0 ||
+        input->uncertain_data_flags != HG_ENDPOINT_DATA_NONE) {
+        return hg_result(HG_ENDPOINT_REVIEW, HG_ENDPOINT_REASON_UNINSPECTABLE_BODY,
                          matched_index);
     }
 
