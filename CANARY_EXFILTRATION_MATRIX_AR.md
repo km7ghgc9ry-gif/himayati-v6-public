@@ -37,8 +37,8 @@
 
 ## نتائج CI
 
-- Policy workflow run [50582048487](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048487): **328 Python tests + 77 unified decision-engine checks, all passed**.
-- Foundation workflow run [50582048412](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048412): **31 assertions, 0 failures**.
+- Policy workflow run [50582350005](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582350005): **328 Python tests + 77 unified decision-engine checks, all passed**.
+- Foundation workflow run [50582349984](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582349984): **31 assertions, 0 failures**.
 
 ## ما تثبته وما لا تثبته
 
@@ -79,7 +79,7 @@
 - BALANCED يحظر بيانات اعتماد مؤكدة خارج التفويض؛ الحالات غير المكتملة تبقى REVIEW.
 - STRICT يسمح فقط بالـRoute الدقيق، ويحظر أي REVIEW أو WARN.
 
-**اختبارات DecisionEngine الجديدة:** 77 check. شملت:
+**اختبارات DecisionEngine الجديدة:** 79 check. شملت:
 - ALLOW لRoute دقيق غير حساس.
 - مراجعة السياسة العامة لمؤشرات الاعتماد على مضيف Roblox.
 - BLOCK متوقع في BALANCED عند عدم تفويض Cookie/Token/Password.
@@ -93,3 +93,13 @@
 **حدود متبقية:** لا يوجد ربط Webhook فعلي، ولا مصدرية flags مستقلة عند الفحص الجزئي، ولا production route table، ولا runtime hooks أو iPhone/Roblox tests. لذا هذه نتائج منطق وحدات معزولة، لا إثبات منع تسريب فعلي على الجهاز.
 
 التفاصيل: `DECISION_ENGINE_CONTRACT_AR.md`.
+
+
+## تصحيح fail-closed — إعادة تحقق
+
+تمت إضافة حالتي C إضافيتين لتأكيد أن المدخل غير الصالح يعيد global policy metadata إلى `REVIEW / INVALID_INPUT`، لا `ALLOW`.
+
+آخر CI على رأس Hardening `970efe8d11d2ec1ec43aa00184c57b622a8f4274`:
+- **328 Python tests**.
+- **79 unified DecisionEngine checks**.
+- **31 Foundation assertions، 0 failures**.
