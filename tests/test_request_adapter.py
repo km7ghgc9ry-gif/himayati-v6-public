@@ -570,7 +570,7 @@ class RequestAdapterTests(unittest.TestCase):
 
     def test_unsupported_binary_canary_body_is_not_treated_as_safe(self):
         result, _, _ = self.evaluate(
-            body=b"\\x00\\x01HIMAYATI_CANARY_BINARY",
+            body=bytes([0x00, 0x01]) + b"HIMAYATI_CANARY_BINARY",
             body_kind=BODY_OTHER
         )
         self.assertEqual(result.inspector_reason, INSPECTOR_UNSUPPORTED_BODY)
