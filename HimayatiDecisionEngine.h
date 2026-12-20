@@ -3,6 +3,7 @@
 
 #include "HimayatiPolicy.h"
 #include "HimayatiRequestAdapter.h"
+#include "HimayatiWebhookPolicy.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -64,6 +65,7 @@ typedef struct {
     HGPolicyDecision decision;
     HGPolicyRisk risk;
     HGDecisionReason reason;
+    HGWebhookClass webhook_class;
     HGDecisionAction action;
 
     HGPolicyDecision global_policy_decision;

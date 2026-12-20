@@ -14,6 +14,7 @@ static HGDecisionEngineResult hg_decision_result(HGPolicyDecision decision,
     result.decision = decision;
     result.risk = risk;
     result.reason = reason;
+    result.webhook_class = HG_WEBHOOK_CLASS_NONE;
     result.action = action;
     result.global_policy_decision = HG_POLICY_REVIEW;
     result.global_policy_reason = HG_POLICY_REASON_INVALID_INPUT;
@@ -51,6 +52,7 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
     HGPolicyInput global_input = {0};
     HGPolicyResult global_policy;
     unsigned int detected_flags;
+    HGWebhookClass webhook_class;
     int has_sensitive_data;
     int emergency_block;
 
@@ -101,7 +103,11 @@ HGDecisionEngineResult HGDecisionEngineEvaluate(const HGDecisionEngineInput *inp
         ? HGHostClassify(input->request->host)
         : HG_HOST_INVALID;
     global_input.quarantined_host = input->request->quarantined_host;
-    global_input.known_webhook = 0;
+    webhook_class = HGWebhookPolicyClassify(input->request->host,
+                                               input->request->method,
+                                               input->request->path);
+    result.webhook_class = webhook_class;
+    global_input.known_webhook = webhook_class != HG_WEBHOOK_CLASS_NONE;
     global_input.has_sensitive_header =
         (detected_flags & HG_ENDPOINT_DATA_SENSITIVE_HEADERS) != 0u;
     global_input.has_sensitive_query =

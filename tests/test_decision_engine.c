@@ -325,6 +325,41 @@ int main(void) {
                             (const unsigned char *)"HIMAYATI_CANARY_JSON_NOT_REAL",
                             strlen("HIMAYATI_CANARY_JSON_NOT_REAL")) == 0);
 
+    /* Known webhook destinations are derived from endpoint metadata, not a constant. */
+    {
+        const char discord_webhook_path[] =
+            "/api/webhooks/123456789012345678/HIMAYATI_FAKE_DISCORD_TOKEN_000000000";
+        const char fake_token[] = "HIMAYATI_FAKE_DISCORD_TOKEN_000000000";
+
+        inspection = hg_empty_inspection();
+        request = hg_base_request(&inspection);
+        request.host = "discord.com";
+        request.method = "POST";
+        request.path = discord_webhook_path;
+        result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, NULL, 0u);
+        CHECK(result.webhook_class == HG_WEBHOOK_CLASS_DISCORD);
+        CHECK(result.global_policy_reason == HG_POLICY_REASON_KNOWN_WEBHOOK);
+        CHECK(result.reason == HG_DECISION_REASON_KNOWN_WEBHOOK);
+        CHECK(result.decision == HG_POLICY_BLOCK);
+        CHECK(result.risk == HG_POLICY_RISK_CRITICAL);
+        CHECK(result.action == HG_DECISION_ACTION_BLOCK);
+        CHECK(hg_contains_bytes((const unsigned char *)&result, sizeof(result),
+                                (const unsigned char *)fake_token,
+                                strlen(fake_token)) == 0);
+
+        result = hg_evaluate(HG_DECISION_MODE_SHADOW, &request, NULL, 0u);
+        CHECK(result.webhook_class == HG_WEBHOOK_CLASS_DISCORD);
+        CHECK(result.decision == HG_POLICY_BLOCK);
+        CHECK(result.action == HG_DECISION_ACTION_PASS_THROUGH);
+
+        /* A normal Discord API request must not be classified as a webhook. */
+        request.path = "/api/users/@me";
+        result = hg_evaluate(HG_DECISION_MODE_BALANCED, &request, NULL, 0u);
+        CHECK(result.webhook_class == HG_WEBHOOK_CLASS_NONE);
+        CHECK(result.global_policy_reason != HG_POLICY_REASON_KNOWN_WEBHOOK);
+        CHECK(result.reason != HG_DECISION_REASON_KNOWN_WEBHOOK);
+    }
+
     /* Invalid API inputs fail closed. */
     result = HGDecisionEngineEvaluate(NULL);
     CHECK(result.decision == HG_POLICY_REVIEW);

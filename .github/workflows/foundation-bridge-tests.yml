@@ -25,7 +25,7 @@ jobs:
       - name: Compile C policy modules with strict warnings
         run: |
           mkdir -p .build/c-only
-          for source in HimayatiHostPolicy.c HimayatiEndpointPolicy.c HimayatiShadowPolicy.c HimayatiRequestInspector.c HimayatiRequestAdapter.c; do
+          for source in HimayatiHostPolicy.c HimayatiPolicy.c HimayatiEndpointPolicy.c HimayatiShadowPolicy.c HimayatiRequestInspector.c HimayatiRequestAdapter.c HimayatiWebhookPolicy.c HimayatiDecisionEngine.c; do
             clang -std=c11 -Wall -Wextra -Werror -pedantic -I. -c "$source" -o ".build/c-only/${source%.c}.o"
           done
 
