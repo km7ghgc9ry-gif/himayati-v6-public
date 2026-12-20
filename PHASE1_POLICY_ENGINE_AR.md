@@ -150,7 +150,7 @@
 ### الفجوات المتبقية
 
 - `known_webhook` غير مربوط بمصدر كشف فعلي في المنسّق الحالي.
-- flags المؤكدة ليست مفصولة بحسب المصدر عند وجود جزء آخر غير مكتمل؛ لذلك قد يذهب مؤشر Header مع Body Stream إلى REVIEW.
+- تم فصل المؤشرات المؤكدة حسب Header/Query/Body عن uncertain_data_flags؛ المؤشر المؤكد غير المصرح به يسبق مراجعة مصدر آخر غير مكتمل.
 - لا توجد production route rules، ولا Objective-C runtime integration، ولا iPhone/Roblox tests.
 - تفعيل STRICT قبل بناء route table حقيقية قد يمنع معظم طلبات Roblox، ولذلك لا يُفعّل في Dylib.
 
@@ -172,3 +172,31 @@
 - Foundation run [50582349984](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582349984).
 
 هذه النتيجة تشمل اختباراً يثبت أن invalid API input لا ينتج global `ALLOW`.
+
+
+## حفظ الإشارات المؤكدة أثناء الفحص الجزئي — 2026-12-20
+
+أُصلحت فجوة كانت تجعل Body Stream أو Body pointer غير صالح يمحو مؤشراً مؤكداً في Header أو Query.
+
+### العقد الجديد
+
+- Inspector يملأ detected_data_flags ويقسمها إلى Header/Query/Body.
+- العلامات التحفظية تبقى في uncertain_data_flags.
+- Adapter لا يوسّع مصدرية uncertainty بسبب نقص Body إلى كل flags؛ يحتفظ فقط بما حدده Inspector، بينما يبقي union محافظاً في data_flags.
+- Inspector لا يتوقف مبكراً عند فساد Body أو Query، بل يفحص كل مصدر مستقل صالح.
+
+### أولوية Endpoint
+
+- إذا كانت هناك Cookie/Token مؤكدة وغير مصرح بها في Route مطابق، تصنف DATA_NOT_AUTHORIZED قبل REVIEW الخاص بـBody غير المكتمل.
+- إذا كانت البيانات المؤكدة مصرحاً بها، لكن Body بقي Stream أو غير قابل للفحص، تكون النتيجة REVIEW مع حفظ matched rule index.
+- BALANCED يحظر الأولى، ويترك الثانية REVIEW؛ STRICT يحظر REVIEW أيضاً.
+
+### بوابة CI
+
+على Commit 6aac605da6ce96ed1b1d6d92fca23ba837810c573:
+- Policy: **337 Python tests + 94 C decision-engine checks** — نجاح.
+- Foundation: **31 assertions، 0 failures**.
+- [Policy run 50582988539](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582988539).
+- [Foundation run 50582988548](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582988548).
+
+لم يتم دمج هذا النموذج في Tweak.xm، ولم يتم بناء Dylib. ما زالت production routes واختبارات الجهاز وRuntime خارج نطاق ما أُثبت.
