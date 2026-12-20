@@ -2,7 +2,7 @@
 
 **التاريخ:** 2026-12-20  
 **الفرع:** `hardening`  
-**Commit آخر تصحيح واختبار للـCanary:** `832b80dd831aa4d5d1b6d92fca23ba837810c573`
+**Commit آخر اختبار Canary وDecisionEngine:** `7de8e733c4706895d653dc1ecb22f2d25eb9946f`
 
 ## هدف الاختبار
 
@@ -16,7 +16,7 @@
 
 `RequestInspector → RequestAdapter → EndpointPolicy → ShadowPolicy`
 
-ولا يستدعي هذا المسار محرك `HimayatiPolicy` الأقدم مباشرة.
+مسار Adapter/Endpoint/Shadow بمفرده لا يستدعي `HimayatiPolicy`. أُضيف لاحقاً منسّق `HimayatiDecisionEngine` الذي يستدعي التقييم العام ثم يفرض صلاحية Route الدقيق.
 
 **Shadow ليس وضع منع عامّاً:** كل الطلبات العادية تمر كما هي (`PASS_THROUGH`). قد يعرض المحرك `REVIEW` أو `WOULD_BLOCK`، لكن هذا لا يمنع الطلب. الحظر الفعلي في Shadow محصور في قفل الطوارئ والحجر الصريح.
 
@@ -37,8 +37,8 @@
 
 ## نتائج CI
 
-- Policy workflow run [50581386367](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50581386367): **328 tests, OK**.
-- Foundation workflow run [50581386319](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50581386319): **31 assertions, 0 failures**.
+- Policy workflow run [50582048487](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048487): **328 Python tests + 77 unified decision-engine checks, all passed**.
+- Foundation workflow run [50582048412](https://github.com/km7ghgc9ry-gif/himayati-v6-public/actions/runs/50582048412): **31 assertions, 0 failures**.
 
 ## ما تثبته وما لا تثبته
 
@@ -65,3 +65,31 @@
 
 لذلك لا يجوز القول إن Himayati حالياً يمنع إرسال Token/Cookie اعتماداً على هذه الاختبارات. المطلوب تصميم عقد موحد، وتعريف وضع Strict Enforcement منفصل عن Shadow، مع اختبار تأثيره على طرق تسجيل الدخول والاتصال قبل أي دمج في Runtime.
 
+
+
+## تحديث بعد تنفيذ DecisionEngine — 2026-12-20
+
+مصفوفة Canary الأصلية كانت تقيس `RequestInspector → RequestAdapter → EndpointPolicy → ShadowPolicy`؛ لذلك نتائجها تسجل `REVIEW` مع `PASS_THROUGH` للطلبات الاعتيادية في Shadow.
+
+أُضيف فوق هذا المسار `HimayatiDecisionEngine`:
+- يشغّل `HGPolicyEvaluate` للقواعد العامة.
+- يجمع النتيجة مع تفويض Endpoint الدقيق.
+- يفصل نتيجة القرار عن فعل التنفيذ.
+- SHADOW يعرض قرار BALANCED المتوقع دون منع الطلب الاعتيادي.
+- BALANCED يحظر بيانات اعتماد مؤكدة خارج التفويض؛ الحالات غير المكتملة تبقى REVIEW.
+- STRICT يسمح فقط بالـRoute الدقيق، ويحظر أي REVIEW أو WARN.
+
+**اختبارات DecisionEngine الجديدة:** 77 check. شملت:
+- ALLOW لRoute دقيق غير حساس.
+- مراجعة السياسة العامة لمؤشرات الاعتماد على مضيف Roblox.
+- BLOCK متوقع في BALANCED عند عدم تفويض Cookie/Token/Password.
+- ALLOW فقط عندما يسمح Route الدقيق بالبيانات المحددة.
+- BLOCK لبيانات الاعتماد إلى مضيف خارجي.
+- REVIEW في BALANCED وBLOCK في STRICT لحالات Stream أو Route غير محدد.
+- WARN للطلب الخارجي غير الحساس في BALANCED.
+- أولوية Panic Lock وQuarantine.
+- عدم ظهور قيمة Canary الخام داخل بنية نتيجة القرار.
+
+**حدود متبقية:** لا يوجد ربط Webhook فعلي، ولا مصدرية flags مستقلة عند الفحص الجزئي، ولا production route table، ولا runtime hooks أو iPhone/Roblox tests. لذا هذه نتائج منطق وحدات معزولة، لا إثبات منع تسريب فعلي على الجهاز.
+
+التفاصيل: `DECISION_ENGINE_CONTRACT_AR.md`.
